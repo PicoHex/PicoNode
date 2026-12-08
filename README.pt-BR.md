@@ -32,7 +32,7 @@
 | **Suporte AOT** | ✅ Nativo — todas as bibliotecas net10.0/net11.0 | ⚠️ Requer trimming |
 | **DI / Log / Config** | PicoDI + PicoLog + PicoCfg (nativos PicoHex) | Microsoft.Extensions.* |
 | **WebSocket** | Codec de frame RFC 6455 com abstração de handler de mensagem | Transparente via middleware |
-| **Linhas de código** | 25.125 linhas de C# (178 arquivos em `src/`, sem `bin/`/`obj/`) | não medido neste repositório |
+| **Linhas de código** | 26.585 linhas de C# (179 arquivos em `src/`, sem `bin/`/`obj/`) | não medido neste repositório |
 
 > **Prioridade de projeto:** O PicoNode prioriza eficiência de alocação e compatibilidade AOT. `ValueTask` em delegates de hot-path, gerenciamento de buffers baseado em ArrayPool e delegates opcionais (sem alocações forçadas) são escolhas deliberadas — elas mantêm a camada de transporte compacta e previsível.
 

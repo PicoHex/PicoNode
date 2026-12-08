@@ -374,6 +374,38 @@ public sealed class GeneratedCodeCompilesTests
         await Assert.That(Describe(warnings)).IsEmpty();
     }
 
+    /// <summary>
+    /// The generated file names `System.Globalization` through an ALIAS, and this is why: a
+    /// using-directive (`using System.Globalization;`) loses to any type of the same simple name
+    /// in the enclosing namespace, so a project whose own `CultureInfo`/`NumberStyles` sits in the
+    /// global namespace would have the generated parse silently re-bound to it — or fail to
+    /// compile. The byte-size work moved that namespace into a `using __G = ...;` for exactly this
+    /// reason; this test is the witness, and it fails on the using-directive spelling with
+    /// CS0104 (ambiguous reference).
+    /// </summary>
+    [Test]
+    public async Task Generated_parse_is_immune_to_a_user_type_shadowing_the_globalization_namespace()
+    {
+        var source = """
+            namespace TestApp.Controllers
+            {
+                public class ItemsController
+                {
+                    public string GetItem(int id) => "ok";
+                }
+            }
+
+            // Global-namespace types whose names collide with System.Globalization's.
+            public sealed class CultureInfo { }
+            public sealed class NumberStyles { }
+            """;
+
+        var run = GeneratorHarness.RunGeneratorRun(source, GeneratorHarness.TypicalControllerPath);
+        var errors = await GeneratorHarness.CompileGeneratedAsync(run);
+
+        await Assert.That(Describe(errors)).IsEmpty();
+    }
+
     private static string Describe(ImmutableArray<Diagnostic> errors) =>
         errors.IsEmpty
             ? ""

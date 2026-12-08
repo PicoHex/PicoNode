@@ -266,9 +266,10 @@ public sealed class ControllersGeneratorTests
 
         // Route value first, query string second (audit F-02); only then
         // does the raw located string go through TryParse.
-        await Assert.That(result).Contains("ctx.RouteValues.TryGetValue(\"id\", out var __id_raw)");
-        await Assert.That(result).Contains("&& !ctx.Query.TryGetValue(\"id\", out __id_raw)");
-        await Assert.That(result).Contains("int.TryParse(__id_raw");
+        // One shared lookup (`LK`: RouteValues first, then Query) and one shared int parse.
+        await Assert.That(result).Contains("LK(ctx, \"id\", out var __id_raw)");
+        await Assert.That(result).Contains("Pi(__id_raw, out var __id)");
+        await Assert.That(result).Contains("int.TryParse(s, __G.NumberStyles.Integer, __G.CultureInfo.InvariantCulture, out v)");
         await Assert.That(result).DoesNotContain("Convert.ChangeType");
     }
 
@@ -287,9 +288,8 @@ public sealed class ControllersGeneratorTests
 
         // A string binds raw (no TryParse) from the route value or the
         // query string.
-        await Assert.That(result).Contains("out var __slug)");
-        await Assert.That(result).Contains("&& !ctx.Query.TryGetValue(\"slug\", out __slug)");
-        await Assert.That(result).Contains("__controller).GetPost(__slug);");
+        await Assert.That(result).Contains("LK(ctx, \"slug\", out var __slug)");
+        await Assert.That(result).Contains("__controller.GetPost(__slug);");
         await Assert.That(result).DoesNotContain("TryParse");
     }
 
@@ -307,7 +307,7 @@ public sealed class ControllersGeneratorTests
         var result = RunGenerator(source, "Controllers/ItemsController.cs");
 
         await Assert.That(result).Contains("long.TryParse(__id_raw");
-        await Assert.That(result).Contains("PicoWeb.Results.Empty(404)");
+        await Assert.That(result).Contains("E(404)");
     }
 
     [Test]
@@ -327,7 +327,7 @@ public sealed class ControllersGeneratorTests
 
         await Assert.That(result).Contains("await");
         // Should unwrap Task<T> to the inner type
-        await Assert.That(result).Contains("(global::MyApp.Controllers.UserDto)await");
+        await Assert.That(result).Contains("(__C0.UserDto)await __controller.GetUser(__id)");
     }
 
     [Test]
@@ -346,7 +346,7 @@ public sealed class ControllersGeneratorTests
         var result = RunGenerator(source, "Controllers/UsersController.cs");
 
         await Assert.That(result).Contains("await");
-        await Assert.That(result).Contains("(global::MyApp.Controllers.UserDto)await");
+        await Assert.That(result).Contains("(__C0.UserDto)await __controller.GetUser(__id)");
     }
 
     [Test]
@@ -364,7 +364,7 @@ public sealed class ControllersGeneratorTests
 
         await Assert.That(result).Contains("{blogId}");
         await Assert.That(result).Contains("{slug}");
-        await Assert.That(result).Contains("int.TryParse(__blogId_raw");
+        await Assert.That(result).Contains("Pi(__blogId_raw, out var __blogId)");
         await Assert.That(result).Contains("out var __slug)");
     }
 
@@ -545,7 +545,9 @@ public sealed class ControllersGeneratorTests
 
         // The handler lambda uses WebRequestHandler signature (ctx + CancellationToken),
         // not route params as lambda parameters
-        await Assert.That(result).Contains("(WebContext ctx, CancellationToken ct) =>");
+        // `ctx`/`ct` are inferred from the WebRequestHandler delegate, so the lambda still takes
+        // exactly those two parameters (GeneratedCodeCompilesTests compiles it either way).
+        await Assert.That(result).Contains("(ctx, ct) =>");
         await Assert.That(result).DoesNotContain("int id");
     }
 
@@ -672,10 +674,14 @@ public sealed class ControllersGeneratorTests
         var result = RunGenerator(source, "Controllers/UsersController.cs");
 
         // Must emit 'async' on the lambda so 'await' compiles (CS4001 fix).
-        await Assert.That(result).Contains("async (WebContext ctx, CancellationToken ct) =>");
-        await Assert.That(result).Contains("await");
-        // Async path should not wrap in ValueTask.FromResult — return directly.
-        await Assert.That(result).DoesNotContain("ValueTask.FromResult");
+        await Assert.That(result).Contains("async (ctx, ct) =>");
+        await Assert.That(result).Contains("await __controller.GetUser(__id)");
+        // The async path returns the value directly and lets the async lambda convert it; it
+        // must not route through the `W(...)` wrapper the synchronous lambdas need. (The 400/404
+        // guards still spell `return W(...)` — a guard is a synchronous early exit even inside an
+        // async body, and `E(400)` alone would not convert.)
+        await Assert.That(result).Contains("return R(__result);");
+        await Assert.That(result).DoesNotContain("return W(R(");
     }
 
     [Test]
@@ -694,7 +700,7 @@ public sealed class ControllersGeneratorTests
         // TryParse guard — an unparseable segment (e.g. img.png) must 404,
         // never throw FormatException → 500.
         await Assert.That(result).Contains("Guid.TryParse");
-        await Assert.That(result).Contains("PicoWeb.Results.Empty(404)");
+        await Assert.That(result).Contains("E(404)");
         await Assert.That(result).DoesNotContain("Guid.Parse(");
         await Assert.That(result).DoesNotContain("Convert.ChangeType");
     }
@@ -716,9 +722,7 @@ public sealed class ControllersGeneratorTests
         // System.FormatException (Guid.Parse) → 500. The guard must bind via
         // out-var TryParse and short-circuit with 404.
         await Assert.That(result).Contains("out var __id");
-        await Assert
-            .That(result)
-            .Contains("return ValueTask.FromResult(PicoWeb.Results.Empty(404));");
+        await Assert.That(result).Contains("return W(E(404));");
     }
 
     [Test]
@@ -735,8 +739,8 @@ public sealed class ControllersGeneratorTests
         var result = RunGenerator(source, "Controllers/UsersController.cs");
 
         await Assert.That(result).Contains("int.TryParse");
-        await Assert.That(result).Contains("System.Globalization.CultureInfo.InvariantCulture");
-        await Assert.That(result).Contains("PicoWeb.Results.Empty(404)");
+        await Assert.That(result).Contains("__G.CultureInfo.InvariantCulture");
+        await Assert.That(result).Contains("E(404)");
         await Assert.That(result).DoesNotContain("int.Parse(");
     }
 
@@ -755,7 +759,7 @@ public sealed class ControllersGeneratorTests
         var result = RunGenerator(source, "Controllers/UsersController.cs");
 
         await Assert.That(result).Contains("System.Enum.TryParse");
-        await Assert.That(result).Contains("PicoWeb.Results.Empty(404)");
+        await Assert.That(result).Contains("E(404)");
     }
 
     [Test]
@@ -774,8 +778,8 @@ public sealed class ControllersGeneratorTests
         // Strings bind raw — nothing can fail to parse, so no 404 guard may
         // appear; the only guard is the 400 for a missing route/query value.
         await Assert.That(result).Contains("out var __id)");
-        await Assert.That(result).Contains("PicoWeb.Results.Empty(400)");
-        await Assert.That(result).DoesNotContain("PicoWeb.Results.Empty(404)");
+        await Assert.That(result).Contains("E(400)");
+        await Assert.That(result).DoesNotContain("E(404)");
     }
 
     [Test]
