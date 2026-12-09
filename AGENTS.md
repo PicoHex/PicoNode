@@ -22,6 +22,21 @@ that must outlive the workspace belongs in a tracked doc (or in a commit message
   a block that is deliberately not compilable carries `<!-- readme-fragment: reason -->` on the line above it,
   so an uncompiled snippet is a decision in review rather than an omission. `ReadmeAccuracyTests` measures the
   rest of the prose (line count, TFMs, dependency chains, package tables, `tests/README.md` counts).
+- **`--no-incremental` is the only measurement.** An incremental build does not recompile, so it reports
+  `0 Warning(s)` for a tree that is not clean - a 150-warning tree read as clean exactly once, that way.
+- **Re-run before believing a warning that appears right after a dependency switch.** Both the compiler and
+  `scripts/test-aot-publish.ps1` read artifacts left by the previous build, so the first run after a version
+  bump can report a phantom `CS0436`/`IL2026` that two clean re-runs do not reproduce. A warning that
+  survives two clean rebuilds is a warning; one that does not was the previous build's.
+
+- **A centralized version bump also needs `--force-evaluate`.** `Directory.Build.props` turns on
+  `RestorePackagesWithLockFile`, and the ~30 gitignored `packages.lock.json` files hold the old graph.
+  `--force --no-cache` re-resolves the inputs but does **not** re-evaluate them, and the failure it produces
+  is misleading: `NU1102: Unable to find package X with version (>= Y)` for a version the feed plainly has,
+  listed right there under "Nearest version: Y". `dotnet restore --force-evaluate` is the flag that moves
+  the lock files. Reaching for a local feed or suspecting the NuGet mirror is the wrong turn - check the
+  lock files first.
+
 - Zero external dependencies and AOT-first: no reflection, no `dynamic`, no runtime attribute consumption,
   no per-request LINQ or closures on hot paths. A new dependency or a trim-unsafe construct is a design
   change, not a detail.
@@ -74,9 +89,10 @@ that must outlive the workspace belongs in a tracked doc (or in a commit message
 - **What that snapshot enforces, exactly.** It forces a **file edit and a visible diff**: the bytes cannot move
   without the fixture moving in the same commit, so a wire change is always reviewable. It **does not force a
   version bump** - the version comes from the API diff only. `scripts/release.ps1 -DryRun` prints `wire hash` and
-  `wire changed`; it measures the wire *before* it asks for the next version (fix round 1 moved it there), but it is
-  warn-only and does not feed the version, the release workflow's `verify` job has no wire step at all (it just runs
-  the tests), and a hand `git tag` skips the script entirely while still passing `verify`. So the `wire-change:` line
+  `wire changed`; it measures the wire *before* it asks for the next version (so the answer precedes the
+  decision it informs), but it is warn-only and does not feed the version; the release workflow's `verify`
+  job has no wire step at all (it just runs the tests), and a hand `git tag` skips the script entirely while
+  still passing `verify`. So the `wire-change:` line
   and the lockstep release are **discipline, checked by a human** - nothing in this repository can fail a release
   that changed the bytes and bumped only `y`.
 
@@ -146,6 +162,23 @@ A release whose diff is documented nowhere is not finished; it is just uploaded.
   `Dispose()`, and remember that closing a container - not `Flush()` - is what closes the document.
 - Prefer `Write*Property(name, value)`: one call writes name + colon + value, so the "name written,
   value pending" state cannot strand.
+
+#### `internal` is not invisible: `InternalsVisibleTo` and CS0436
+
+A generated `internal` type is visible to every assembly named by `InternalsVisibleTo`. So when a library
+exposes internals to its own test project and **both** reference the same generator, each compilation emits
+its own copy of that type and the compiler reports **CS0436** - "conflicts with the imported type ... Using
+the type defined in ...".
+
+**Treat CS0436 as an error.** It is a *warning*, and the compiler **silently picks one** of the two types.
+Identical bodies make it harmless by coincidence; the first change to either copy makes this project
+silently use the wrong one, with no test going red. It is never something to `NoWarn` away - the generator's
+helper type has to carry a name unique per assembly, which is what upstream now does.
+
+**A library plus its test project, both serializing the same types, is a supported shape.** Nothing here
+needs restructuring, and no per-format workaround exists or is missing. If a stale `CS0436` shows up, the
+answer is to be on the current package version on **both** sides: a version skew between them is what turns a
+duplicate into a silently stale copy.
 
 ### The version rule cannot see the target frameworks either
 

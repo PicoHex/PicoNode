@@ -918,4 +918,51 @@ public sealed class ReadmeAccuracyTests
 
         await Assert.That(offenders.Length).IsEqualTo(0);
     }
+
+    /// <summary>
+    /// The requirements line names every published package. All ten translations said "six packages"
+    /// and listed six while seven are published — <c>PicoNode.Web.Session.Abs</c> was missing from the
+    /// list everywhere, and no rule here could see it: the line is a sentence, not a count the tree can
+    /// derive, so the omission survived every release since that package was added.
+    /// </summary>
+    [Test]
+    public async Task Requirements_line_names_every_published_package()
+    {
+        var published = MeasureProjects()
+            .Where(static project => project.Packable)
+            .Select(static project => project.PackageId)
+            .OrderBy(static id => id, StringComparer.Ordinal)
+            .ToArray();
+
+        await Assert.That(published.Length).IsGreaterThan(0);
+
+        var findings = new List<string>();
+
+        foreach (var path in Readmes)
+        {
+            var line = File
+                .ReadLines(path)
+                .FirstOrDefault(static candidate => candidate.Contains(".NET 11.0+", StringComparison.Ordinal));
+
+            if (line is null)
+            {
+                findings.Add($"{Path.GetFileName(path)}: no '.NET 11.0+' requirements line");
+                continue;
+            }
+
+            // Split on the token grammar rather than on a separator: `PicoNode` is a prefix of
+            // `PicoNode.Abs`, so a `Contains` per id would pass for a line that names only the parent.
+            var named = Regex
+                .Matches(line, @"Pico[A-Za-z]+(?:\.[A-Za-z]+)*")
+                .Select(static match => match.Value)
+                .ToHashSet(StringComparer.Ordinal);
+
+            foreach (var id in published.Where(id => !named.Contains(id)))
+            {
+                findings.Add($"{Path.GetFileName(path)}: requirements line does not name {id}");
+            }
+        }
+
+        await Assert.That(findings).IsEmpty();
+    }
 }

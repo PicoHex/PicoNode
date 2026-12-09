@@ -1,16 +1,15 @@
 # Release notes — audit remediation (2026-10-25)
 
-Draft for the release that ships branch `fix/audit-remediation`. Every API line below was produced by
+Released as **v2026.6.0** (2026-10-27), followed by v2026.6.1 / v2026.6.2. Every API line below was produced by
 `scripts/api-surface diff` against `api/*.public.txt`; every behaviour claim is backed by a test named in the plan ledgers
-under `.superpowers/sdd/`. **The API baselines in `api/` have deliberately not been refreshed** — refresh them once, at
-release, together with the version bump below.
+under `.superpowers/sdd/`.
 
 ## Version
 
 `x` bump (not `y`): the public surface changed in four packages, one change is source-breaking, and the JSON-RPC wire
 format changed. Numbering follows the existing scheme; the point is that a `y` bump would be a lie about all three.
 
-## Added after the audit remediation (2026-10-27): the UI-event cursor
+## The UI-event cursor (2026-10-27)
 
 `PicoNode.Web.UiEvent` gained `long Epoch` and `long Seq` (both `0 = not provided`), and `UiEventHub` gained a
 `Publish(UiEvent)` overload. Requested by the PicoAgent team so the `/events/ui` SSE channel can stamp
@@ -28,7 +27,7 @@ format changed. Numbering follows the existing scheme; the point is that a `y` b
   same `Name`/`Payload` as before. **`UiEvent` is a record**, so its equality now includes the cursor — compare
   `Name`/`Payload` for content.
 
-## After v2026.6.0 (unreleased): the wire codec speaks PicoJetson, not System.Text.Json
+## The wire codec speaks PicoJetson, not System.Text.Json
 
 `PicoJetson` is PicoSerDe's JSON format, and the stack rule is that System.Text.Json is replaced by
 `picohex-picoserde`. Two files still used STJ (`JsonRpcWire`, `StreamCorrelation`); they now use
@@ -49,7 +48,7 @@ format changed. Numbering follows the existing scheme; the point is that a `y` b
   `PicoJetson.JsonOptions` themselves must note that 2026.13 moved the ignore enum:
   `PicoJetson.JsonIgnoreCondition` is gone, `PicoSerDe.Core.PicoIgnoreCondition` replaces it.
 
-## BREAKING (unreleased): net10.0 dropped, every package is net11.0 only
+## BREAKING: net10.0 dropped, every package is net11.0 only
 
 The repository moved from `net10.0;net11.0` to **`net11.0` alone** (28 csproj). This is an
 **x-bump class** change even though `api/*.public.txt` shows nothing:

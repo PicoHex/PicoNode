@@ -301,7 +301,7 @@ function Test-WireSnapshotChangedSince([string]$tag) {
 # Why this has to exist at all: `next-version` takes --api-changed/--last/--year and nothing
 # else, and no api/*.public.txt carries a framework, so dropping a TFM is invisible to both.
 # v2026.6.x shipped net10.0;net11.0 and the repository then moved to net11.0 alone - an x-bump
-# class change (dotnet restore reports NETSDK1045 incompatibility) that the rule would have
+# class change (a net10.0 consumer gets NU1202 from restore, not a patch update) that the rule would have
 # recorded as "API unchanged". api-surface reads assemblies and compares text; it cannot see a
 # package's lib/ folders.
 #

@@ -54,13 +54,13 @@
 
          One owner, one answer: a floated base package and a pinned sibling
          resolve to different patches and the mismatch is the failure above. -->
-    <PackageVersion Include="PicoCfg" Version="2026.11.*" />
-    <PackageVersion Include="PicoCfg.Abs" Version="2026.11.*" />
-    <PackageVersion Include="PicoDI" Version="2026.11.*" />
-    <PackageVersion Include="PicoDI.Abs" Version="2026.11.*" />
-    <PackageVersion Include="PicoJetson" Version="2026.13.*" />
-    <PackageVersion Include="PicoLog" Version="2026.11.*" />
-    <PackageVersion Include="PicoLog.Abs" Version="2026.11.*" />
+    <PackageVersion Include="PicoCfg" Version="2026.11.5" />
+    <PackageVersion Include="PicoCfg.Abs" Version="2026.11.5" />
+    <PackageVersion Include="PicoDI" Version="2026.11.5" />
+    <PackageVersion Include="PicoDI.Abs" Version="2026.11.5" />
+    <PackageVersion Include="PicoJetson" Version="2026.18.2" />
+    <PackageVersion Include="PicoLog" Version="2026.11.5" />
+    <PackageVersion Include="PicoLog.Abs" Version="2026.11.5" />
 
     <!-- PicoNode internal (conditional package refs for NuGet publish).
          Version="$(Version)" is the one exemption from the float rule: these

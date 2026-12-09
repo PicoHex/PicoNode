@@ -1,6 +1,6 @@
 # PicoNode Rate Limit Policy — 分层限流组件设计
 
-> 状态：spec review 已处理（B1–B5 阻塞项与次要项已修入本文）；实现已启动——Task 1（对端地址链路）落地于 `0838e11`
+> 状态：**已实现并发布**（v2026.5.0）。本文保留为设计依据；与代码的偏差见 §8/§9，勿按本文改代码。
 > 日期：2026-10-02（rev5：修正 spec↔实现偏差与自审缺陷——`Not` 示例陷阱、`TokenMatch` 分配/null 语义、赋值点行号、字面路径匹配、桶增长边界；rev4 = b449863）
 > 修订：扩展 `docs/superpowers/specs/2026-06-22-ratelimit-middleware-design.md`（令牌桶/store/头/边界仍是基线；本文新增**策略、分类、组合、声明**层，并纠正两处 spec↔实现偏差）
 > 原则：PicoHex 零外部依赖、AOT-first、**机制在框架 / 策略在应用**
