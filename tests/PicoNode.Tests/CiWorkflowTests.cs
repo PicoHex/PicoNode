@@ -1504,4 +1504,40 @@ public sealed class CiWorkflowTests
         return string.Join('\n', lines[start..end]).TrimEnd();
     }
 
+    [Test]
+    public async Task Release_gate_runs_the_aot_verification()
+    {
+        // `verify` is the job `publish` needs, and it ran restore + build + every suite - none of
+        // which asks ILC anything. v2026.7.0 was therefore tagged and published while `ci` was red on
+        // all five RIDs: the AOT gate named a reflection path inside PicoDI and the gate that decides
+        // whether packages ship never looked. A publish gate missing the failing check is the same
+        // defect as a gate that cannot fail - both report success having asked nothing.
+        var release = WithoutComments(File.ReadAllText(ReleasePath));
+        var verify = WithoutComments(TopLevelBlock(release, "verify") ?? string.Empty);
+
+        await Assert
+            .That(verify)
+            .IsNotEmpty()
+            .Because("release.yml must keep a verify job - it is what `publish` needs");
+
+        await Assert
+            .That(verify)
+            .Contains("test-aot-publish.ps1")
+            .Because("the job that gates the publish must run the AOT verification ci.yml runs");
+    }
+
+    [Test]
+    public async Task Ci_runs_on_a_schedule()
+    {
+        // Every first-party version is a floating band, so an upstream patch moves the graph with no
+        // commit here - R9 calls that "the mechanism working, not a diff to approve". PicoDI 2026.11.3
+        // moved inside `2026.11.*` on 2026-12-08 and dropped net10.0; from that moment this repository
+        // could not build its net10.0 target and nothing noticed, because ci.yml ran only on push and
+        // pull_request. A schedule is what makes "main is red" observable without somebody happening
+        // to push.
+        var ci = WithoutComments(File.ReadAllText(CiPath));
+
+        await Assert.That(ci).Contains("schedule:").Because("a band motion is invisible to a push-only trigger");
+        await Assert.That(ci).Contains("cron:").Because("a schedule with no cron entry never runs");
+    }
 }

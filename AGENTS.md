@@ -67,8 +67,12 @@ that must outlive the workspace belongs in a tracked doc (or in a commit message
   the refresh changed them** (an unchanged API tags the current commit instead); then it creates an
   annotated tag and pushes branch and tag.
 - **The tag is the release trigger**: `.github/workflows/release.yml` gates the publish on a **`verify` job**
-  (restore + build, all ten test projects, the version-shape assertion) and `publish` reaches NuGet only
-  through `needs: verify`. It then packs every package at the tag version and publishes to NuGet; a version
+  (restore + build, all ten test projects, the AOT publish + run verification, the version-shape assertion)
+  and `publish` reaches NuGet only through `needs: verify`. **The AOT step is in `verify` because it was
+  absent from it once**: v2026.7.0 was tagged and published while `ci` was red on all five RIDs, the AOT gate
+  naming a reflection path inside a dependency. `verify` ran restore, build and every suite - none of which
+  asks ILC anything - so the publish gate answered "green" to a question it never asked. Tests are not a
+  substitute: a reflection-dependent path compiles, ships and passes. It then packs every package at the tag version and publishes to NuGet; a version
   that already exists on nuget.org fails the run instead of being skipped. Never tag by hand.
 - A baseline holds the **last release's** surface and the script enforces it: when the committed baselines
   match the worktree but differ from the last tag (someone refreshed them mid-cycle), it explains the drift,
@@ -80,7 +84,11 @@ that must outlive the workspace belongs in a tracked doc (or in a commit message
   `unlist.yml`/`Unlist` policy that does not exist. Unlist by hand on nuget.org (and give the GitHub Release a
   "Superseded: use <version>" note); restoring the workflow is a three-step job documented in
   `docs/releasing.md` (section "Restoring the unlist workflow").
-- **Releases are cut from `main`** — CI on `main` green first. The script refuses to tag any other branch
+- **Releases are cut from `main`** — CI on `main` green first. `ci.yml` also runs **nightly**: every
+  first-party version is a floating band, so an upstream patch moves the resolved graph with no commit here,
+  and a push-only trigger means `main` can go red and stay unnoticed until somebody happens to push. PicoDI
+  `2026.11.3` dropped `net10.0` *inside* `2026.11.*` on 2026-12-08; this repository could not build its
+  net10.0 target from that moment and nothing looked until the next day. The script refuses to tag any other branch
   (`-AllowBranch` is the deliberate override for re-tagging cases).
 - Version rule: `<four-digit year>.<x>.<y>` — `x` bumps (and `y` resets to 0) when the public API changed;
   `y` bumps when it did not.

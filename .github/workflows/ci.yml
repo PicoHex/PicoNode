@@ -1,6 +1,6 @@
 # PicoNode CI — validation pipeline
 # Tier 3: multi-component framework with AOT validation
-# Runs on PR and push to main
+# Runs on PR, push to main, and nightly (a floating band moves without a commit)
 
 name: ci
 
@@ -9,6 +9,14 @@ on:
     branches: [main]
   pull_request:
     branches: [main]
+  # Every first-party version is a floating band (R1), so an upstream patch moves the resolved graph
+  # with no commit here - R9 calls that "the mechanism working, not a diff to approve". The price is
+  # that `main` can go red with nobody having pushed: PicoDI 2026.11.3 dropped net10.0 *inside*
+  # `2026.11.*` on 2026-12-08, this repository could not build its net10.0 target from that moment,
+  # and nothing looked until the next day. A scheduled run is the only thing that asks the question
+  # without a push. Off the hour on purpose: GitHub queues the top of the hour.
+  schedule:
+    - cron: '17 3 * * *'
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}

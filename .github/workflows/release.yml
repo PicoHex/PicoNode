@@ -84,6 +84,21 @@ jobs:
             dotnet test --project "$p" --no-build -c Release
           done
 
+      # Same gate ci.yml runs, in the job that decides whether packages ship. It was missing here
+      # and that is how v2026.7.0 was tagged and published while `ci` was red on all five RIDs: the
+      # AOT publish named a reflection path inside PicoDI (IL3050) and this job - restore, build,
+      # every suite, the version shape - asked ILC nothing. Tests are not a substitute: a
+      # reflection-dependent path compiles, ships and passes, and only the publish names it.
+      # One RID, not five: the failure this catches is a property of the code, not of the target.
+      - name: Install Linux AOT prerequisites
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang zlib1g-dev
+
+      - name: AOT publish + run verification (PicoWeb)
+        shell: pwsh
+        run: ./scripts/test-aot-publish.ps1 -RuntimeIdentifier linux-x64
+
       # Drift is only a warning (the x bump is a human decision), but comparing
       # *nothing* is a failure: a `find` matching no DLL iterates zero times, so
       # the step used to report success having checked no assembly at all.
@@ -119,6 +134,7 @@ jobs:
       id-token: write
 
     steps:
+
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
