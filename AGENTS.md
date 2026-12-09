@@ -24,10 +24,12 @@ that must outlive the workspace belongs in a tracked doc (or in a commit message
   rest of the prose (line count, TFMs, dependency chains, package tables, `tests/README.md` counts).
 - **`--no-incremental` is the only measurement.** An incremental build does not recompile, so it reports
   `0 Warning(s)` for a tree that is not clean - a 150-warning tree read as clean exactly once, that way.
-- **Re-run before believing a warning that appears right after a dependency switch.** Both the compiler and
-  `scripts/test-aot-publish.ps1` read artifacts left by the previous build, so the first run after a version
-  bump can report a phantom `CS0436`/`IL2026` that two clean re-runs do not reproduce. A warning that
-  survives two clean rebuilds is a warning; one that does not was the previous build's.
+- **A clean publish is the only AOT measurement.** An up-to-date `dotnet publish` skips ILC's analysis and
+  prints nothing, so running `scripts/test-aot-publish.ps1` a second time can turn a real `IL3050` into a
+  clean log - this repository twice read that silence as "the warning was stale" while a fresh CI runner
+  reported the same warning on every RID. Delete `bin/` and `obj/` before believing either answer. A warning
+  seen on the first run after a change is real until a clean rebuild says otherwise, and the clean rebuild -
+  not the re-run - is what says it.
 
 - **A centralized version bump also needs `--force-evaluate`.** `Directory.Build.props` turns on
   `RestorePackagesWithLockFile`, and the ~30 gitignored `packages.lock.json` files hold the old graph.
