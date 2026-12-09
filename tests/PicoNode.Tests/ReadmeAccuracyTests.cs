@@ -17,7 +17,7 @@ namespace PicoNode.Tests;
 ///   <item>"PicoNode.Abs targets netstandard2.0" → the TFM in every module README, every layer
 ///   diagram annotation and every table cell must equal the csproj's, and
 ///   <see cref="Netstandard2_mentions_name_only_the_projects_that_are_on_it"/> refuses to let a
-///   net10.0 project be described as netstandard.</item>
+///   net11.0 project be described as netstandard.</item>
 ///   <item>"PicoNode.Http → PicoNode → PicoNode.Abs" → the arrows are parsed and every edge is
 ///   checked against the ProjectReference/PackageReference graph
 ///   (<see cref="Dependency_chains_stated_in_the_readmes_match_the_references"/>).</item>
@@ -82,11 +82,11 @@ public sealed class ReadmeAccuracyTests
     )
     {
         /// <summary>
-        /// The target set in the form the docs write it: one TFM for a single-target project, the
-        /// comma-separated list for a multi-target one (<c>net10.0, net11.0</c>). Every doc
-        /// comparison below reads THIS, so a README that names one framework of a multi-targeted
-        /// project is describing half of it — which is exactly what the old single-value field
-        /// recorded as <c>&lt;none&gt;</c> for every project once the tree went multi-target.
+        /// The target set in the form the docs write it: this tree is single-targeted, so it reads
+        /// <c>net11.0</c>. Every doc comparison below reads THIS, and the join is kept so a project
+        /// that multi-targets again is measured as the whole list rather than as half of it —
+        /// which is exactly what the old single-value field recorded as <c>&lt;none&gt;</c> for
+        /// every project the last time the tree went multi-target.
         /// </summary>
         public string Tfm => string.Join(", ", Frameworks);
 
@@ -96,9 +96,10 @@ public sealed class ReadmeAccuracyTests
 
     /// <summary>
     /// Two TFM lists name the same frameworks when they carry the same names in the same order,
-    /// whatever spacing the doc happens to use. Spacing is a typographic choice, not a claim: a
-    /// README may write <c>net10.0, net11.0</c> where the csproj writes <c>net10.0;net11.0</c>.
-    /// Nothing else is dropped — a missing, extra or reordered framework is still a finding.
+    /// whatever spacing the doc happens to use. Spacing is a typographic choice, not a claim: the
+    /// docs write a list with <c>, </c> where a csproj writes it with <c>;</c>, and a project that
+    /// multi-targets again must not fail this rule over a comma. Nothing else is dropped — a
+    /// missing, extra or reordered framework is still a finding.
     /// </summary>
     private static bool SameFrameworks(string documented, string measured) =>
         string.Equals(
@@ -178,9 +179,10 @@ public sealed class ReadmeAccuracyTests
 
     /// <summary>
     /// The target frameworks a csproj declares, plural first: a multi-target project declares
-    /// <c>&lt;TargetFrameworks&gt;net10.0;net11.0&lt;/TargetFrameworks&gt;</c> and no singular element
-    /// at all, so reading only <c>&lt;TargetFramework&gt;</c> measured every multi-targeted project in
-    /// this tree as <c>&lt;none&gt;</c> — and a measurement of nothing agrees with nothing.
+    /// <c>&lt;TargetFrameworks&gt;&hellip;&lt;/TargetFrameworks&gt;</c> and no singular element at
+    /// all, so reading only <c>&lt;TargetFramework&gt;</c> measured every multi-targeted project in
+    /// this tree as <c>&lt;none&gt;</c> — and a measurement of nothing agrees with nothing. Both
+    /// shapes are read, so the rule measures whatever the csproj declares today.
     /// <para>
     /// The value is a semicolon-separated list that may be written with spaces and may arrive in
     /// several conditioned elements, so every declaration is split and trimmed rather than the
@@ -524,7 +526,7 @@ public sealed class ReadmeAccuracyTests
         await Assert
             .That(annotations)
             .IsGreaterThanOrEqualTo(60)
-            .Because("ten READMEs × the six net10.0 layers must all be read");
+            .Because("ten READMEs × the six net11.0 layers must all be read");
 
         await Assert
             .That(string.Join(" | ", findings))

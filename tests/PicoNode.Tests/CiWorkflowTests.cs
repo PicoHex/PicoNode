@@ -6,8 +6,8 @@ namespace PicoNode.Tests;
 /// <summary>
 /// Contract tests for repository CI/build configuration: every test project
 /// must be executed by CI, no workflow step may silently lose a command to a
-/// duplicate YAML key, and the SDK must not be nailed to one band (the tree
-/// targets net10.0 and net11.0, so global.json declares no `sdk` section).
+/// duplicate YAML key, and the SDK must not be nailed to one band (global.json
+/// declares no `sdk` section, so the runner's SDK builds the net11.0 tree).
 /// </summary>
 public sealed class CiWorkflowTests
 {
@@ -767,11 +767,11 @@ public sealed class CiWorkflowTests
     public async Task Global_json_does_not_pin_a_concrete_sdk()
     {
         // The rule used to be the opposite: `sdk.version` had to exist and start with "10.". That
-        // pin is what made the tree single-SDK — the solution now multi-targets net10.0 and
-        // net11.0, and an SDK written down here (with the default roll-forward) turns "the SDK the
-        // runner installs" into "this one band, on this one machine". The guard therefore points
-        // the other way: NO `sdk` section at all, or — if one comes back — a FLOOR that carries
-        // `rollForward: latestMajor`, so a newer installed SDK still satisfies it.
+        // pin is what made the tree single-SDK — and an SDK written down here (with the default
+        // roll-forward) turns "the SDK the runner installs" into "this one band, on this one
+        // machine", which is exactly how a net11.0 build came to depend on a 10.x patch band. The
+        // guard therefore points the other way: NO `sdk` section at all, or — if one comes back —
+        // a FLOOR that carries `rollForward: latestMajor`, so a newer installed SDK still builds.
         var globalJson = File.ReadAllText(GlobalJsonPath);
         var problem = SdkPinProblem(globalJson);
 
@@ -779,8 +779,8 @@ public sealed class CiWorkflowTests
             .That(problem)
             .IsNull()
             .Because(
-                "global.json must not nail the SDK: a pinned band is exactly what a tree targeting "
-                    + "both net10.0 and net11.0 must not depend on"
+                "global.json must not nail the SDK: a pinned band is exactly what a net11.0 tree "
+                    + "must not depend on"
             );
 
         // Non-vacuity: "no sdk section" is also satisfied by an emptied file, and global.json is

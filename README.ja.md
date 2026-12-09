@@ -6,7 +6,7 @@
 
 [![NuGet](https://img.shields.io/nuget/v/PicoNode.svg)](https://www.nuget.org/packages/PicoNode)
 [![License](https://img.shields.io/github/license/PicoHex/PicoNode)](LICENSE)
-[![.NET](https://img.shields.io/badge/.NET-10.0-512BD4)](https://dotnet.microsoft.com)
+[![.NET](https://img.shields.io/badge/.NET-11.0-512BD4)](https://dotnet.microsoft.com)
 
 [English](README.md) | [简体中文](README.zh.md) | [繁體中文](README.zh-TW.md) | [Deutsch](README.de.md) | [Español](README.es.md) | [Français](README.fr.md) | **日本語** | [한국어](README.ko.md) | [Português (Brasil)](README.pt-BR.md) | [Русский](README.ru.md)
 
@@ -17,7 +17,7 @@
 │  ✓ HTTP/1.1 + HTTP/2 + WebSocket protocols                  │
 │  ✓ Web framework with middleware, routing, static files      │
 │  ✓ Integrated with PicoHex ecosystem (PicoDI/PicoLog/PicoCfg)│
-│  ✓ Native AOT compatible across all net10.0/net11.0 layers   │
+│  ✓ Native AOT compatible on every net11.0 layer             │
 │  ✓ Minimal runtime dependencies                             │
 └─────────────────────────────────────────────────────────────┘
 ```
@@ -29,7 +29,7 @@
 | **依存モデル** | Microsoft フレームワーク依存なし（PicoHex ネイティブ ライブラリのみ）。レイヤを選択して組み合わせ可能 | `Microsoft.AspNetCore.App` フレームワーク参照 |
 | **リクエスト解析** | Spanベースのストリーミング、ゼロコピー `System.IO.Pipelines` | 文字列ベース + `IO.Pipelines` アダプタ |
 | **HTTP/2** | インラインHPACKデコーダ、フレームレベル制御 | Kestrel経由で透過的。低レベルアクセスは限定 |
-| **AOT対応** | ✅ ネイティブ — 全net10.0/net11.0ライブラリで対応 | ⚠️ トリミングが必要 |
+| **AOT対応** | ✅ ネイティブ — 全net11.0ライブラリで対応 | ⚠️ トリミングが必要 |
 | **DI / ログ / 設定** | PicoDI + PicoLog + PicoCfg (PicoHexネイティブ) | Microsoft.Extensions.* |
 | **WebSocket** | RFC 6455 フレームコーデック + メッセージハンドラ抽象化 | ミドルウェア経由で透過的 |
 | **コード行数** | C# 26,585 行（`src/` 配下 179 ファイル、`bin/`/`obj/` を除く） | このリポジトリでは未計測 |
@@ -47,16 +47,16 @@ PicoNodeはPicoHexファミリーの一員であり、以下のライブラリ�
 | [PicoCfg](https://github.com/PicoHex/PicoCfg) | ソース生成による設定バインディング | `PicoCfg.Abs` |
 
 ```
-PicoNode.Abs        コアインターフェース                    (net10.0, net11.0, 依存ゼロ)
+PicoNode.Abs        コアインターフェース                             (net11.0, 依存ゼロ)
     ↓
-PicoNode            TCP & UDP トランスポート + ILogger        (net10.0, net11.0)
+PicoNode            TCP & UDP トランスポート + ILogger                 (net11.0)
     ↓
-PicoNode.Http       HTTP/1.1 + HTTP/2 + WebSocket             (net10.0, net11.0)
+PicoNode.Http       HTTP/1.1 + HTTP/2 + WebSocket                      (net11.0)
     ↓
-PicoNode.Web        Webフレームワーク + PicoDI ISvcContainer  (net10.0, net11.0)
+PicoNode.Web        Webフレームワーク + PicoDI ISvcContainer           (net11.0)
     ↓
-PicoWeb             即時実行可能なWebサーバー + PicoCfg        (net10.0, net11.0)
-PicoJsonRpc           JSON-RPC 2.0 / stdio（NDJSON）        (net10.0, net11.0)
+PicoWeb             即時実行可能なWebサーバー + PicoCfg                 (net11.0)
+PicoJsonRpc           JSON-RPC 2.0 / stdio（NDJSON）                 (net11.0)
 ```
 
 ## クイックスタート
@@ -579,13 +579,13 @@ Console.WriteLine($"Received: {udpMetrics.TotalBytesReceived}");
 
 | Project | Target | Description |
 |---------|--------|-------------|
-| **PicoNode.Abs** | net10.0, net11.0 | コアインターフェース：`INode`、`ITcpConnectionHandler`、`IUdpDatagramHandler`、フォルトコード、列挙型 |
-| **PicoNode** | net10.0, net11.0 | `TcpNode` と `UdpNode` — 本番品質の非同期ソケットトランスポート |
-| **PicoNode.Http** | net10.0, net11.0 | `HttpConnectionHandler`、`HttpRouter` — HTTP/1.1、HTTP/2、WebSocket |
-| **PicoJsonRpc** | net10.0, net11.0 | JSON-RPC 2.0 プロトコルコア: `NdjsonFramer`、`JsonRpcClient`、`ProcessLifecycle` |
-| **PicoNode.Web** | net10.0, net11.0 | `WebApp`、`WebRouter`、ミドルウェア、静的ファイル、圧縮、CORS、DI |
-| **PicoNode.Web.Session.Abs** | net10.0, net11.0 | セッション抽象化: `ISession`、`ISessionStore` |
-| **PicoWeb** | net10.0, net11.0 | `WebServer` — `WebApp` を `TcpNode` に接続する軽量ホスト |
+| **PicoNode.Abs** | net11.0 | コアインターフェース：`INode`、`ITcpConnectionHandler`、`IUdpDatagramHandler`、フォルトコード、列挙型 |
+| **PicoNode** | net11.0 | `TcpNode` と `UdpNode` — 本番品質の非同期ソケットトランスポート |
+| **PicoNode.Http** | net11.0 | `HttpConnectionHandler`、`HttpRouter` — HTTP/1.1、HTTP/2、WebSocket |
+| **PicoJsonRpc** | net11.0 | JSON-RPC 2.0 プロトコルコア: `NdjsonFramer`、`JsonRpcClient`、`ProcessLifecycle` |
+| **PicoNode.Web** | net11.0 | `WebApp`、`WebRouter`、ミドルウェア、静的ファイル、圧縮、CORS、DI |
+| **PicoNode.Web.Session.Abs** | net11.0 | セッション抽象化: `ISession`、`ISessionStore` |
+| **PicoWeb** | net11.0 | `WebServer` — `WebApp` を `TcpNode` に接続する軽量ホスト |
 
 ## サンプル
 
@@ -596,7 +596,7 @@ Console.WriteLine($"Received: {udpMetrics.TotalBytesReceived}");
 | `PicoWeb.Samples` | 7004 | ミドルウェアとDIを備えた本格的なWebアプリ |
 
 ```bash
-dotnet run --project samples/PicoWeb.Samples/PicoWeb.Samples.csproj -f net10.0
+dotnet run --project samples/PicoWeb.Samples/PicoWeb.Samples.csproj -f net11.0
 ```
 
 ## ビルドとテスト
@@ -620,15 +620,14 @@ pwsh ./scripts/test-aot-publish.ps1 -RuntimeIdentifier win-x64
 マイクロベンチマークは [PicoBench](https://github.com/PicoHex/PicoBench) 経由で提供されています：
 
 ```bash
-dotnet run --project benchmarks/PicoNode.Http.Benchmarks/PicoNode.Http.Benchmarks.csproj -f net10.0 -c Release -- quick
+dotnet run --project benchmarks/PicoNode.Http.Benchmarks/PicoNode.Http.Benchmarks.csproj -f net11.0 -c Release -- quick
 ```
 
 ベンチマークは HTTP パース、ルーターのディスパッチ（ヒット/ミス/405）、フルパイプライン、localhost のラウンドトリップをカバーします。
 
 ## 要件
 
-- **.NET 10.0+** (PicoNode, PicoNode.Http, PicoNode.Web, PicoWeb)
-- **.NET 10.0** (PicoNode.Abs — 最大限の互換性)
+- **.NET 11.0+** (7 パッケージすべて: PicoNode, PicoNode.Abs, PicoNode.Http, PicoJsonRpc, PicoNode.Web, PicoNode.Web.Session.Abs, PicoWeb)
 - PicoHex ecosystem (オプション): PicoDI, PicoLog, PicoCfg
 
 ## ライセンス

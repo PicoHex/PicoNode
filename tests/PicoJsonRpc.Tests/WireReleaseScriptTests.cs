@@ -73,12 +73,17 @@ public sealed class WireReleaseScriptTests
                        API changed  : false
                        wire hash    : {probe.SnapshotHash()}
                        wire changed : absent (vs {ReleaseScriptProbe.LastTag})
+                       tfms         : net11.0
+                       tfms changed : UNMEASURABLE
                        next version : v{ReleaseScriptProbe.StubNextVersion}
                        the wire was not pinned at {ReleaseScriptProbe.LastTag} (the snapshot post-dates it), so any shape change
                          between {ReleaseScriptProbe.LastTag} and here is UNMEASURABLE: check the commits since that tag for a
                          'wire-change:' line - the JSON-RPC 2.0 conformance change is exactly such a commit,
                          and 'API changed : false' does not describe it. From the next release on, this
                          comparison is exact.
+                       the target frameworks could not be compared against {ReleaseScriptProbe.LastTag}:
+                         feed lookup disabled (PICOHEX_RELEASE_NO_FEED=1)
+                         treat a framework change as UNANNOUNCED and check the csproj diff by hand.
                     """
                 )
             )
@@ -101,7 +106,12 @@ public sealed class WireReleaseScriptTests
                        API changed  : false
                        wire hash    : {probe.SnapshotHash()}
                        wire changed : unchanged (vs {ReleaseScriptProbe.LastTag})
+                       tfms         : net11.0
+                       tfms changed : UNMEASURABLE
                        next version : v{ReleaseScriptProbe.StubNextVersion}
+                       the target frameworks could not be compared against {ReleaseScriptProbe.LastTag}:
+                         feed lookup disabled (PICOHEX_RELEASE_NO_FEED=1)
+                         treat a framework change as UNANNOUNCED and check the csproj diff by hand.
                     """
                 )
             )
@@ -130,12 +140,17 @@ public sealed class WireReleaseScriptTests
                        API changed  : false
                        wire hash    : {changedHash}
                        wire changed : changed (vs {ReleaseScriptProbe.LastTag})
+                       tfms         : net11.0
+                       tfms changed : UNMEASURABLE
                        next version : v{ReleaseScriptProbe.StubNextVersion}
                        the wire shape MOVED since {ReleaseScriptProbe.LastTag}: 'API changed : false' does not cover it
                          the commit that carried the new bytes must have a line starting with 'wire-change:'
                          describing them, and any consumer pinned to the old shape (PicoAgent.Binding)
                          must ship in lockstep. Announce it in the FEATURE commit: 'chore(release):' is a
                          baseline refresh and cannot carry the description.
+                       the target frameworks could not be compared against {ReleaseScriptProbe.LastTag}:
+                         feed lookup disabled (PICOHEX_RELEASE_NO_FEED=1)
+                         treat a framework change as UNANNOUNCED and check the csproj diff by hand.
                     """
                 )
             )
@@ -157,7 +172,12 @@ public sealed class WireReleaseScriptTests
                        last release : {ReleaseScriptProbe.LastTag}
                        API changed  : false
                        wire hash    : (no snapshot at {WireSnapshotTests.SnapshotRelativePath}) - the wire is UNPINNED
+                       tfms         : net11.0
+                       tfms changed : UNMEASURABLE
                        next version : v{ReleaseScriptProbe.StubNextVersion}
+                       the target frameworks could not be compared against {ReleaseScriptProbe.LastTag}:
+                         feed lookup disabled (PICOHEX_RELEASE_NO_FEED=1)
+                         treat a framework change as UNANNOUNCED and check the csproj diff by hand.
                     """
                 )
             )
@@ -504,7 +524,7 @@ internal sealed class ReleaseScriptProbe : IDisposable
     internal void AddPackableProject(string packageId, bool withBaseline)
     {
         var directory = Path.Combine(_repo, "src", packageId);
-        Directory.CreateDirectory(Path.Combine(directory, "bin", "Release", "net10.0"));
+        Directory.CreateDirectory(Path.Combine(directory, "bin", "Release", "net11.0"));
         File.WriteAllText(
             Path.Combine(directory, packageId + ".csproj"),
             """
@@ -518,7 +538,7 @@ internal sealed class ReleaseScriptProbe : IDisposable
 
             """.Replace("__PACKAGE_ID__", packageId)
         );
-        File.WriteAllBytes(Path.Combine(directory, "bin", "Release", "net10.0", packageId + ".dll"), []);
+        File.WriteAllBytes(Path.Combine(directory, "bin", "Release", "net11.0", packageId + ".dll"), []);
         if (withBaseline)
             WriteBaseline(packageId, $"M: {packageId}.Types.{packageId}\n");
     }
@@ -603,6 +623,10 @@ internal sealed class ReleaseScriptProbe : IDisposable
         foreach (var argument in extraArguments)
             psi.ArgumentList.Add(argument);
         UseStubDotnet(psi);
+        // The TFM guard asks nuget.org for the released .nupkg. These tests must not depend on the
+        // network (and an exact-output assertion must not contain a live HTTP error string), so the
+        // script's documented offline switch is set for every probe run.
+        psi.Environment["PICOHEX_RELEASE_NO_FEED"] = "1";
         if (environment is not null)
         {
             foreach (var (key, value) in environment)
@@ -620,7 +644,7 @@ internal sealed class ReleaseScriptProbe : IDisposable
     private void Seed()
     {
         Directory.CreateDirectory(Path.Combine(_repo, "scripts", "api-surface"));
-        Directory.CreateDirectory(Path.Combine(_repo, "src", "Fake", "bin", "Release", "net10.0"));
+        Directory.CreateDirectory(Path.Combine(_repo, "src", "Fake", "bin", "Release", "net11.0"));
         Directory.CreateDirectory(Path.Combine(_repo, "api"));
         Directory.CreateDirectory(Path.GetDirectoryName(SandboxSnapshot)!);
         Directory.CreateDirectory(_stubDirectory);
@@ -632,7 +656,7 @@ internal sealed class ReleaseScriptProbe : IDisposable
             """
             <Project Sdk="Microsoft.NET.Sdk">
               <PropertyGroup>
-                <TargetFramework>net10.0</TargetFramework>
+                <TargetFramework>net11.0</TargetFramework>
               </PropertyGroup>
             </Project>
 
@@ -653,7 +677,7 @@ internal sealed class ReleaseScriptProbe : IDisposable
         );
         // Get-Surface finds the built assembly by name under bin/Release.
         File.WriteAllBytes(
-            Path.Combine(_repo, "src", "Fake", "bin", "Release", "net10.0", "Fake.dll"),
+            Path.Combine(_repo, "src", "Fake", "bin", "Release", "net11.0", "Fake.dll"),
             []
         );
         File.WriteAllText(Path.Combine(_repo, "api", "Fake.public.txt"), "M: Fake.Types.Fake\n");

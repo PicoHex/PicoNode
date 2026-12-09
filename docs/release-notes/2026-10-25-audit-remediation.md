@@ -49,6 +49,23 @@ format changed. Numbering follows the existing scheme; the point is that a `y` b
   `PicoJetson.JsonOptions` themselves must note that 2026.13 moved the ignore enum:
   `PicoJetson.JsonIgnoreCondition` is gone, `PicoSerDe.Core.PicoIgnoreCondition` replaces it.
 
+## BREAKING (unreleased): net10.0 dropped, every package is net11.0 only
+
+The repository moved from `net10.0;net11.0` to **`net11.0` alone** (28 csproj). This is an
+**x-bump class** change even though `api/*.public.txt` shows nothing:
+
+- **A consumer restoring a package on net10.0 now gets an incompatibility from `dotnet`**, not a
+  warning from us. `TargetFramework` is not part of the assembly surface `api-surface` compares, so
+  the version rule reported `API changed : false` for a change that removes a supported framework.
+- Pin the previous release if you must stay on net10.0, or target net11.0.
+- The generator packages (`Controllers.Gen`, `PicoWeb.Gen`) stay `netstandard2.0` — analysis-time
+  assemblies, not runtime ones.
+
+`scripts/release.ps1` now measures this: `-DryRun` prints `tfms` (what is packed today) and
+`tfms changed` (compared against the `lib/<tfm>/` folders inside the packages the last tag
+published on nuget.org, three states like the wire check, WARN-only). A commit that adds or drops a
+framework carries a **`tfms-change:`** line, in the same spirit as `wire-change:`.
+
 ## Breaking changes
 
 | Change | Impact | Where |

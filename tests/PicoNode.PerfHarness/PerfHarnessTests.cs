@@ -48,11 +48,12 @@ public sealed class PerfHarnessTests
     private const double UdpParallelDatagramsFloor = 3_000;
 
     // No scenario names a port. Every node below binds IPAddress.Loopback:0 and the port the kernel
-    // handed out is read back from node.LocalEndPoint and used for the clients, because this assembly
-    // runs once per target framework (net10.0 and net11.0) and CI runs the two legs concurrently: a
-    // literal port means one process wins the bind and the other either throws AddressAlreadyInUse or
-    // -- worse -- connects to the *other* process's node and measures that one. A port picked before the
-    // node starts is the same TOCTOU one step earlier, so no helper here takes one.
+    // handed out is read back from node.LocalEndPoint and used for the clients, because a literal
+    // port means one process wins the bind and the other either throws AddressAlreadyInUse or
+    // -- worse -- connects to the *other* process's node and measures that one (the assembly used to
+    // run once per target framework, so two processes ran at once; parallel test load does the same
+    // thing today). A port picked before the node starts is the same TOCTOU one step earlier, so no
+    // helper here takes one.
 
     [Test]
     public async Task Tcp_throughput_succeeds()
@@ -513,9 +514,9 @@ public sealed class PerfHarnessTests
 
     /// <summary>
     /// The port the node actually bound, which is the only port a client may use. Reading it back after
-    /// <c>StartAsync</c> is what makes the two target frameworks independent: with a literal port they
-    /// raced for the same socket, and the loser either failed with <c>Address already in use</c> (UDP) or
-    /// was served by the winner's node until that node stopped (TCP, "Connection closed while reading").
+    /// <c>StartAsync</c> is what makes concurrent runs independent: with a literal port two processes
+    /// race for the same socket, and the loser either fails with <c>Address already in use</c> (UDP) or
+    /// is served by the winner's node until that node stopped (TCP, "Connection closed while reading").
     /// </summary>
     private static int BoundPort(EndPoint endPoint) => ((IPEndPoint)endPoint).Port;
 

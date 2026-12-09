@@ -169,9 +169,8 @@ public sealed class TcpEchoHotPathFloors
 
     /// <summary>
     /// A started node plus the single connection the rounds run over. The node binds port 0 and the
-    /// client connects to the port the node reports: this assembly runs once per target framework and
-    /// the two processes run concurrently, so a literal port would be a race between them rather than
-    /// a property of the hot path the floor is about.
+    /// client connects to the port the node reports: a literal port would be a race between concurrent
+    /// runs rather than a property of the hot path the floor is about.
     /// </summary>
     private sealed class EchoHarness : IAsyncDisposable
     {

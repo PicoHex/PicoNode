@@ -75,7 +75,7 @@
        PublishAot=true makes the SDK infer PublishRuntimeIdentifier =
        $(NETCoreSdkPortableRuntimeIdentifier) and append it to RuntimeIdentifiers
        AT RESTORE TIME (Microsoft.NET.RuntimeIdentifierInference.targets), which
-       bakes a `net10.0/<host-rid>` section into every executable's
+       bakes a `net11.0/<host-rid>` section into every executable's
        packages.lock.json — tests included, because the minimal AOT tier sets
        PublishAot. A lock generated on win-x64 then fails NU1004 on the
        linux/osx CI legs ("the project's runtime identifiers have changed"), and

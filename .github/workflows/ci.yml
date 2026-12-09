@@ -77,7 +77,7 @@ jobs:
       # This restore is deliberately RID-NEUTRAL and must stay that way: the
       # RuntimeIdentifiers injected by PublishAot's default publish RID are
       # disabled in Directory.Build.props. Nothing is committed any more, so a
-      # `net10.0/<host-rid>` section cannot reach a review, but neutrality is what
+      # `net11.0/<host-rid>` section cannot reach a review, but neutrality is what
       # keeps this restore comparable with a restore on any other machine.
       # Consequence: this restore produces NO RID-specific assets, so a publish
       # cannot use --no-restore here — each AOT publish below carries its own
@@ -135,19 +135,16 @@ jobs:
       - name: Test README samples
         run: dotnet test --project tests/PicoNode.Docs.Tests/PicoNode.Docs.Tests.csproj --no-build -c Release
 
-      # -f net10.0 is REQUIRED, not cosmetic: the samples are multi-targeted
-      # (net10.0;net11.0), and `dotnet publish` on a multi-targeted project
-      # without an explicit framework fails with NETSDK1129 "the project does
-      # not have a single target framework". Pinning the framework also keeps
-      # the published artifact byte-identical to the pre-multi-target one
-      # (net10.0 AOT), so the native smoke runs below still validate the same
-      # code path. The -r is still what makes publish restore that RID's
-      # assets (this restore is RID-neutral by design, see above), so no
+      # -f net11.0 is explicit even though every project is single-targeted
+      # (net11.0): it keeps the publish output path pinned at
+      # bin/Release/net11.0/<rid>/publish, which is where the smoke runs below
+      # look for the native binary. The -r is what makes publish restore that
+      # RID's assets (this restore is RID-neutral by design, see above), so no
       # --no-restore here.
       - name: AOT publish (sample HTTP server)
         run: >
           dotnet publish samples/PicoNode.Samples.Http/PicoNode.Samples.Http.csproj
-          -f net10.0
+          -f net11.0
           -c Release -r ${{ matrix.rid }}
           -p:PublishAot=true --self-contained
           -o publish/${{ matrix.rid }}
@@ -159,7 +156,7 @@ jobs:
       - name: AOT publish (Echo server)
         run: >
           dotnet publish samples/PicoNode.Samples.Echo/PicoNode.Samples.Echo.csproj
-          -f net10.0
+          -f net11.0
           -c Release -r ${{ matrix.rid }}
           -p:PublishAot=true --self-contained
           -o publish-echo/${{ matrix.rid }}
@@ -167,7 +164,7 @@ jobs:
       - name: AOT publish (PicoJsonRpc.Sample) + run smoke
         run: >
           dotnet publish samples/PicoJsonRpc.Sample/PicoJsonRpc.Sample.csproj
-          -f net10.0
+          -f net11.0
           -c Release -r ${{ matrix.rid }}
           -p:PublishAot=true --self-contained
           -o publish-jsonrpc/${{ matrix.rid }}

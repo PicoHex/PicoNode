@@ -110,6 +110,7 @@ internal static class Program
         var provider = new NameProvider(probe);
         var lines = new List<string>();
 
+
         foreach (var typeHandle in md.TypeDefinitions)
         {
             var type = md.GetTypeDefinition(typeHandle);
@@ -302,6 +303,11 @@ internal static class Program
         var year = DateTime.UtcNow.Year;
         var resetOnYearChange = false;
         var explain = false;
+        // An explicit human override. The rule below infers the bump from the API diff, and the diff
+        // cannot see every breaking change (a dropped TargetFramework is the current example: no
+        // api/*.public.txt line carries one). This lets the person who knows say so, without teaching
+        // the tool to guess - the tool must not be able to bump x on its own.
+        char? bump = null;
 
         for (var i = 1; i < args.Length; i++)
         {
@@ -321,6 +327,20 @@ internal static class Program
                 case "--reset-on-year-change":
                     resetOnYearChange = true;
                     break;
+                case "--bump" when i + 1 < args.Length:
+                    var requested = args[++i].Trim().ToLowerInvariant();
+                    if (requested is not ("x" or "y"))
+                        return Usage("--bump expects x or y");
+                    bump = requested[0];
+                    break;
+                // DIVERGENCE, deliberately visible (Architect, 2026-11-24): PicoSerDe's
+                // scripts/api-surface already has --bump with an enum Bump { Auto, X, Y } and
+                // accepts "auto" as the default. This one is x|y only (no "auto": omitting the flag
+                // IS auto) and, unlike PicoSerDe's, it does NOT apply to a repository with no last
+                // tag - PicoSerDe returns <year>.0.1 for --bump y there, this returns <year>.0.0.
+                // That first-release difference is pinned by
+                // NextVersionTests.A_first_release_stays_year_0_0_whatever_the_override, so it cannot
+                // change silently; aligning the two is a separate, cross-repository decision.
                 case "--explain":
                     explain = true;
                     break;
@@ -332,7 +352,7 @@ internal static class Program
         if (year is < 2000 or > 2100)
             return Fail($"year out of range: {year}");
 
-        var next = NextVersion(last, apiChanged, year, resetOnYearChange);
+        var next = NextVersion(last, apiChanged, year, resetOnYearChange, bump);
         if (explain)
             Console.Error.WriteLine(
                 $"last={last ?? "(none)"} apiChanged={apiChanged.ToString().ToLowerInvariant()} "
@@ -350,7 +370,8 @@ internal static class Program
         string? lastTag,
         bool apiChanged,
         int year,
-        bool resetOnYearChange = false
+        bool resetOnYearChange = false,
+        char? bump = null
     )
     {
         if (string.IsNullOrWhiteSpace(lastTag))
@@ -373,6 +394,14 @@ internal static class Program
             x = 0;
             y = 0;
         }
+
+        // A human override wins over the inference, in either direction: "y" is the statement that
+        // nothing a consumer can observe moved (so it can suppress a diff the tool over-read), and "x"
+        // is the statement that something did (so it can carry a breaking change the diff cannot see).
+        if (bump is 'x')
+            return $"{year}.{x + 1}.0";
+        if (bump is 'y')
+            return $"{year}.{x}.{y + 1}";
 
         return apiChanged ? $"{year}.{x + 1}.0" : $"{year}.{x}.{y + 1}";
     }

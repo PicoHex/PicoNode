@@ -6,7 +6,7 @@
 
 [![NuGet](https://img.shields.io/nuget/v/PicoNode.svg)](https://www.nuget.org/packages/PicoNode)
 [![License](https://img.shields.io/github/license/PicoHex/PicoNode)](LICENSE)
-[![.NET](https://img.shields.io/badge/.NET-10.0-512BD4)](https://dotnet.microsoft.com)
+[![.NET](https://img.shields.io/badge/.NET-11.0-512BD4)](https://dotnet.microsoft.com)
 
 [English](README.md) | [简体中文](README.zh.md) | [繁體中文](README.zh-TW.md) | [Deutsch](README.de.md) | [Español](README.es.md) | [Français](README.fr.md) | [日本語](README.ja.md) | [한국어](README.ko.md) | [Português (Brasil)](README.pt-BR.md) | **Русский**
 
@@ -17,7 +17,7 @@
 │  ✓ Протоколы HTTP/1.1 + HTTP/2 + WebSocket                  │
 │  ✓ Веб-фреймворк с middleware, маршрутизацией, статикой     │
 │  ✓ Интеграция с экосистемой PicoHex (PicoDI/PicoLog/PicoCfg)│
-│  ✓ Нативная AOT-совместимость на net10.0/net11.0            │
+│  ✓ Нативная AOT-совместимость на всех уровнях net11.0       │
 │  ✓ Минимальные зависимости времени выполнения               │
 └─────────────────────────────────────────────────────────────┘
 ```
@@ -29,7 +29,7 @@
 | **Модель зависимостей** | Без зависимостей от фреймворка Microsoft (только нативные библиотеки PicoHex); выбирай уровень | Ссылка на `Microsoft.AspNetCore.App` |
 | **Разбор запросов** | Потоковый на основе Span, zero-copy `System.IO.Pipelines` | Строковый с адаптером `IO.Pipelines` |
 | **HTTP/2** | Встроенный HPACK-декодер, управление на уровне фреймов | Прозрачно через Kestrel; ограниченный низкоуровневый доступ |
-| **AOT-поддержка** | ✅ Нативно — все библиотеки net10.0/net11.0 | ⚠️ Требует trimming |
+| **AOT-поддержка** | ✅ Нативно — все библиотеки net11.0 | ⚠️ Требует trimming |
 | **DI / Логирование / Конфиг** | PicoDI + PicoLog + PicoCfg (родные PicoHex) | Microsoft.Extensions.* |
 | **WebSocket** | Кодек фреймов RFC 6455 с абстракцией обработчика сообщений | Прозрачно через middleware |
 | **Строк кода** | 26 585 строк C# (179 файлов в `src/`, без `bin/`/`obj/`) | в этом репозитории не измеряется |
@@ -47,16 +47,16 @@ PicoNode — часть семейства PicoHex и нативно интег�
 | [PicoCfg](https://github.com/PicoHex/PicoCfg) | Привязка конфигурации через source generation | `PicoCfg.Abs` |
 
 ```
-PicoNode.Abs        Базовые интерфейсы                       (net10.0, net11.0, zero deps)
+PicoNode.Abs        Базовые интерфейсы                                (net11.0, zero deps)
     ↓
-PicoNode             TCP и UDP транспорты + ILogger           (net10.0, net11.0)
+PicoNode             TCP и UDP транспорты + ILogger                    (net11.0)
     ↓
-PicoNode.Http        HTTP/1.1 + HTTP/2 + WebSocket            (net10.0, net11.0)
+PicoNode.Http        HTTP/1.1 + HTTP/2 + WebSocket                     (net11.0)
     ↓
-PicoNode.Web         Веб-фреймворк + PicoDI ISvcContainer     (net10.0, net11.0)
+PicoNode.Web         Веб-фреймворк + PicoDI ISvcContainer              (net11.0)
     ↓
-PicoWeb              Готовый к запуску веб-сервер + PicoCfg   (net10.0, net11.0)
-PicoJsonRpc           JSON-RPC 2.0 через stdio (NDJSON)    (net10.0, net11.0)
+PicoWeb              Готовый к запуску веб-сервер + PicoCfg            (net11.0)
+PicoJsonRpc           JSON-RPC 2.0 через stdio (NDJSON)             (net11.0)
 ```
 
 ## Быстрый старт
@@ -579,13 +579,13 @@ Console.WriteLine($"Received: {udpMetrics.TotalBytesReceived}");
 
 | Project | Target | Description |
 |---------|--------|-------------|
-| **PicoNode.Abs** | net10.0, net11.0 | Основные интерфейсы: `INode`, `ITcpConnectionHandler`, `IUdpDatagramHandler`, коды ошибок, перечисления |
-| **PicoNode** | net10.0, net11.0 | `TcpNode` и `UdpNode` — асинхронные сокетные транспорты production-уровня |
-| **PicoNode.Http** | net10.0, net11.0 | `HttpConnectionHandler`, `HttpRouter` — HTTP/1.1, HTTP/2, WebSocket |
-| **PicoJsonRpc** | net10.0, net11.0 | Ядро протокола JSON-RPC 2.0: `NdjsonFramer`, `JsonRpcClient`, `ProcessLifecycle` |
-| **PicoNode.Web** | net10.0, net11.0 | `WebApp`, `WebRouter`, middleware, статические файлы, сжатие, CORS, DI |
-| **PicoNode.Web.Session.Abs** | net10.0, net11.0 | Абстракции сессий: `ISession`, `ISessionStore` |
-| **PicoWeb** | net10.0, net11.0 | `WebServer` — тонкий хост, подключающий `WebApp` к `TcpNode` |
+| **PicoNode.Abs** | net11.0 | Основные интерфейсы: `INode`, `ITcpConnectionHandler`, `IUdpDatagramHandler`, коды ошибок, перечисления |
+| **PicoNode** | net11.0 | `TcpNode` и `UdpNode` — асинхронные сокетные транспорты production-уровня |
+| **PicoNode.Http** | net11.0 | `HttpConnectionHandler`, `HttpRouter` — HTTP/1.1, HTTP/2, WebSocket |
+| **PicoJsonRpc** | net11.0 | Ядро протокола JSON-RPC 2.0: `NdjsonFramer`, `JsonRpcClient`, `ProcessLifecycle` |
+| **PicoNode.Web** | net11.0 | `WebApp`, `WebRouter`, middleware, статические файлы, сжатие, CORS, DI |
+| **PicoNode.Web.Session.Abs** | net11.0 | Абстракции сессий: `ISession`, `ISessionStore` |
+| **PicoWeb** | net11.0 | `WebServer` — тонкий хост, подключающий `WebApp` к `TcpNode` |
 
 ## Примеры
 
@@ -596,7 +596,7 @@ Console.WriteLine($"Received: {udpMetrics.TotalBytesReceived}");
 | `PicoWeb.Samples` | 7004 | Полноценное веб-приложение с middleware и DI |
 
 ```bash
-dotnet run --project samples/PicoWeb.Samples/PicoWeb.Samples.csproj -f net10.0
+dotnet run --project samples/PicoWeb.Samples/PicoWeb.Samples.csproj -f net11.0
 ```
 
 ## Сборка и тестирование
@@ -620,15 +620,14 @@ pwsh ./scripts/test-aot-publish.ps1 -RuntimeIdentifier win-x64
 Микробенчмарки предоставляются через [PicoBench](https://github.com/PicoHex/PicoBench):
 
 ```bash
-dotnet run --project benchmarks/PicoNode.Http.Benchmarks/PicoNode.Http.Benchmarks.csproj -f net10.0 -c Release -- quick
+dotnet run --project benchmarks/PicoNode.Http.Benchmarks/PicoNode.Http.Benchmarks.csproj -f net11.0 -c Release -- quick
 ```
 
 Бенчмарки охватывают разбор HTTP, диспетчеризацию маршрутизатора (попадание/промах/405), полный конвейер и локальные round-trips.
 
 ## Требования
 
-- **.NET 10.0+** (PicoNode, PicoNode.Http, PicoNode.Web, PicoWeb)
-- **.NET 10.0** (PicoNode.Abs — максимальная совместимость)
+- **.NET 11.0+** (все семь пакетов: PicoNode, PicoNode.Abs, PicoNode.Http, PicoJsonRpc, PicoNode.Web, PicoNode.Web.Session.Abs, PicoWeb)
 - PicoHex ecosystem (опционально): PicoDI, PicoLog, PicoCfg
 
 ## Лицензия

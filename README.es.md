@@ -6,7 +6,7 @@
 
 [![NuGet](https://img.shields.io/nuget/v/PicoNode.svg)](https://www.nuget.org/packages/PicoNode)
 [![License](https://img.shields.io/github/license/PicoHex/PicoNode)](LICENSE)
-[![.NET](https://img.shields.io/badge/.NET-10.0-512BD4)](https://dotnet.microsoft.com)
+[![.NET](https://img.shields.io/badge/.NET-11.0-512BD4)](https://dotnet.microsoft.com)
 
 [English](README.md) | [简体中文](README.zh.md) | [繁體中文](README.zh-TW.md) | [Deutsch](README.de.md) | **Español** | [Français](README.fr.md) | [日本語](README.ja.md) | [한국어](README.ko.md) | [Português (Brasil)](README.pt-BR.md) | [Русский](README.ru.md)
 
@@ -17,7 +17,7 @@
 │  ✓ HTTP/1.1 + HTTP/2 + WebSocket protocols                  │
 │  ✓ Web framework with middleware, routing, static files      │
 │  ✓ Integrated with PicoHex ecosystem (PicoDI/PicoLog/PicoCfg)│
-│  ✓ Native AOT compatible across all net10.0/net11.0 layers   │
+│  ✓ Native AOT compatible on every net11.0 layer             │
 │  ✓ Minimal runtime dependencies                             │
 └─────────────────────────────────────────────────────────────┘
 ```
@@ -29,7 +29,7 @@
 | **Modelo de dependencias** | Sin dependencias del framework de Microsoft (solo bibliotecas nativas de PicoHex); capas seleccionables | Referencia al framework `Microsoft.AspNetCore.App` |
 | **Análisis de solicitudes** | Streaming basado en Span, `System.IO.Pipelines` zero-copy | Basado en strings con adaptador `IO.Pipelines` |
 | **HTTP/2** | Decodificador HPACK inline, control a nivel de trama | Transparente vía Kestrel; acceso limitado a bajo nivel |
-| **Compatibilidad AOT** | ✅ Nativo — todas las librerías net10.0/net11.0 | ⚠️ Requiere trimming |
+| **Compatibilidad AOT** | ✅ Nativo — todas las librerías net11.0 | ⚠️ Requiere trimming |
 | **DI / Logging / Config** | PicoDI + PicoLog + PicoCfg (nativos de PicoHex) | Microsoft.Extensions.* |
 | **WebSocket** | Códec de trama RFC 6455 con abstracción de manejador de mensajes | Transparente vía middleware |
 | **Líneas de código** | 26.585 líneas de C# (179 archivos en `src/`, sin `bin/`/`obj/`) | no se mide en este repositorio |
@@ -47,16 +47,16 @@ PicoNode es parte de la familia PicoHex y se integra de forma nativa con:
 | [PicoCfg](https://github.com/PicoHex/PicoCfg) | Vinculación de configuración generada en código fuente | `PicoCfg.Abs` |
 
 ```
-PicoNode.Abs        Core interfaces                          (net10.0, net11.0, zero deps)
+PicoNode.Abs        Core interfaces                                   (net11.0, zero deps)
     ↓
-PicoNode             TCP & UDP transports + ILogger           (net10.0, net11.0)
+PicoNode             TCP & UDP transports + ILogger                    (net11.0)
     ↓
-PicoNode.Http        HTTP/1.1 + HTTP/2 + WebSocket            (net10.0, net11.0)
+PicoNode.Http        HTTP/1.1 + HTTP/2 + WebSocket                     (net11.0)
     ↓
-PicoNode.Web         Web framework + PicoDI ISvcContainer     (net10.0, net11.0)
+PicoNode.Web         Web framework + PicoDI ISvcContainer              (net11.0)
     ↓
-PicoWeb              Ready-to-run web server + PicoCfg        (net10.0, net11.0)
-PicoJsonRpc           JSON-RPC 2.0 sobre stdio (NDJSON)    (net10.0, net11.0)
+PicoWeb              Ready-to-run web server + PicoCfg                 (net11.0)
+PicoJsonRpc           JSON-RPC 2.0 sobre stdio (NDJSON)             (net11.0)
 ```
 
 ## Inicio Rápido
@@ -579,13 +579,13 @@ Console.WriteLine($"Received: {udpMetrics.TotalBytesReceived}");
 
 | Project | Target | Description |
 |---------|--------|-------------|
-| **PicoNode.Abs** | net10.0, net11.0 | Interfaces principales: `INode`, `ITcpConnectionHandler`, `IUdpDatagramHandler`, códigos de fallo, enums |
-| **PicoNode** | net10.0, net11.0 | `TcpNode` y `UdpNode` — transportes de socket asíncronos de grado producción |
-| **PicoNode.Http** | net10.0, net11.0 | `HttpConnectionHandler`, `HttpRouter` — HTTP/1.1, HTTP/2, WebSocket |
-| **PicoJsonRpc** | net10.0, net11.0 | Núcleo del protocolo JSON-RPC 2.0: `NdjsonFramer`, `JsonRpcClient`, `ProcessLifecycle` |
-| **PicoNode.Web** | net10.0, net11.0 | `WebApp`, `WebRouter`, middleware, archivos estáticos, compresión, CORS, DI |
-| **PicoNode.Web.Session.Abs** | net10.0, net11.0 | Abstracciones de sesión: `ISession`, `ISessionStore` |
-| **PicoWeb** | net10.0, net11.0 | `WebServer` — host ligero que conecta `WebApp` con `TcpNode` |
+| **PicoNode.Abs** | net11.0 | Interfaces principales: `INode`, `ITcpConnectionHandler`, `IUdpDatagramHandler`, códigos de fallo, enums |
+| **PicoNode** | net11.0 | `TcpNode` y `UdpNode` — transportes de socket asíncronos de grado producción |
+| **PicoNode.Http** | net11.0 | `HttpConnectionHandler`, `HttpRouter` — HTTP/1.1, HTTP/2, WebSocket |
+| **PicoJsonRpc** | net11.0 | Núcleo del protocolo JSON-RPC 2.0: `NdjsonFramer`, `JsonRpcClient`, `ProcessLifecycle` |
+| **PicoNode.Web** | net11.0 | `WebApp`, `WebRouter`, middleware, archivos estáticos, compresión, CORS, DI |
+| **PicoNode.Web.Session.Abs** | net11.0 | Abstracciones de sesión: `ISession`, `ISessionStore` |
+| **PicoWeb** | net11.0 | `WebServer` — host ligero que conecta `WebApp` con `TcpNode` |
 
 ## Ejemplos
 
@@ -596,7 +596,7 @@ Console.WriteLine($"Received: {udpMetrics.TotalBytesReceived}");
 | `PicoWeb.Samples` | 7004 | Aplicación web completa con middleware e DI |
 
 ```bash
-dotnet run --project samples/PicoWeb.Samples/PicoWeb.Samples.csproj -f net10.0
+dotnet run --project samples/PicoWeb.Samples/PicoWeb.Samples.csproj -f net11.0
 ```
 
 ## Compilación y Pruebas
@@ -620,15 +620,14 @@ pwsh ./scripts/test-aot-publish.ps1 -RuntimeIdentifier win-x64
 Los microbenchmarks se proporcionan a través de [PicoBench](https://github.com/PicoHex/PicoBench):
 
 ```bash
-dotnet run --project benchmarks/PicoNode.Http.Benchmarks/PicoNode.Http.Benchmarks.csproj -f net10.0 -c Release -- quick
+dotnet run --project benchmarks/PicoNode.Http.Benchmarks/PicoNode.Http.Benchmarks.csproj -f net11.0 -c Release -- quick
 ```
 
 Los benchmarks cubren el análisis HTTP, el despacho del enrutador (acierto/fallo/405), el pipeline completo y los viajes de ida y vuelta en localhost.
 
 ## Requisitos
 
-- **.NET 10.0+** (PicoNode, PicoNode.Http, PicoNode.Web, PicoWeb)
-- **.NET 10.0** (PicoNode.Abs — compatibilidad máxima)
+- **.NET 11.0+** (los siete paquetes: PicoNode, PicoNode.Abs, PicoNode.Http, PicoJsonRpc, PicoNode.Web, PicoNode.Web.Session.Abs, PicoWeb)
 - PicoHex ecosystem (opcional): PicoDI, PicoLog, PicoCfg
 
 ## Licencia

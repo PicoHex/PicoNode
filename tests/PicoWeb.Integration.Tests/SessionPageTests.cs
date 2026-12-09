@@ -100,9 +100,9 @@ public sealed class SessionPageTests
         ));
         container.Build();
 
-        // Unique per run: this assembly now executes once per target framework and CI runs the two
-        // legs concurrently, so a fixed temp path means one process deletes the other's wwwroot
-        // mid-test ("DirectoryNotFoundException: Static file root directory not found").
+        // Unique per run: concurrent runs would otherwise share one fixed temp path, so one process
+        // deletes the other's wwwroot mid-test
+        // ("DirectoryNotFoundException: Static file root directory not found").
         var tempRoot = Path.Combine(
             Path.GetTempPath(),
             "PicoWebSessionPageTest-" + Guid.NewGuid().ToString("N")

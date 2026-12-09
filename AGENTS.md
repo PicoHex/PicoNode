@@ -29,7 +29,7 @@ that must outlive the workspace belongs in a tracked doc (or in a commit message
 ## Public API
 
 - `api/<PackageId>.public.txt` is the contract, produced **only** by the tool:
-  `dotnet run --project scripts/api-surface -f net10.0 -- dump <path/to/Assembly.dll> --out api/<PackageId>.public.txt`.
+  `dotnet run --project scripts/api-surface -f net11.0 -- dump <path/to/Assembly.dll> --out api/<PackageId>.public.txt`.
   Never hand-edit a baseline, and a dumper change must not alter unrelated baseline lines.
 - **A baseline holds the surface of the LAST RELEASE** and is refreshed as part of the release commit.
   Do not refresh it mid-cycle for an in-flight feature: the release gate derives the version by diffing the
@@ -146,6 +146,66 @@ A release whose diff is documented nowhere is not finished; it is just uploaded.
   `Dispose()`, and remember that closing a container - not `Flush()` - is what closes the document.
 - Prefer `Write*Property(name, value)`: one call writes name + colon + value, so the "name written,
   value pending" state cannot strand.
+
+### The version rule cannot see the target frameworks either
+
+`next-version` takes `--api-changed`, `--last`, `--year` and nothing else, and no
+`api/<PackageId>.public.txt` line carries a framework. So **dropping or adding a `TargetFramework`** is
+invisible to the version rule: it reports `API changed : false` while a consumer restoring the dropped
+framework gets an incompatibility (`dotnet restore` refuses it) instead of a y-bump's promise that
+nothing observable moved. That is the same shape as the wire hole below, one axis over.
+
+`scripts/release.ps1 -DryRun` therefore prints two more lines, measured the same way the wire is —
+against what the last release **shipped**, not against what a csproj declares:
+
+```
+tfms         : net11.0
+tfms changed : changed (vs v2026.6.2): PicoNode: was net10.0, net11.0 -> now net11.0; ...
+```
+
+- The released side comes from the `lib/<tfm>/` folders **inside the `.nupkg`** the last tag
+  published (`v3-flatcontainer`), because a csproj is a declaration and a package is what a consumer
+  restores. An `Abs`-style package that never had a `lib/` reports `no lib/<tfm>/`.
+- Three states, like `Test-WireSnapshotChangedSince`: `changed` / `unchanged` / `absent`, plus
+  `UNMEASURABLE` when nuget.org could not be read — and **it never blocks a release**. A release
+  script that refuses to run over a feed hiccup is a release script people work around.
+- A commit that adds or drops a framework carries a **`tfms-change:`** line describing it, next to
+  `wire-change:`. `chore(release):` is a baseline refresh and cannot carry that description.
+- `Get-PackableProjects` keeps the **whole** TFM set per project (it used to take `[0]`), so a
+  multi-targeted project is measured rather than silently seen as single-targeted.
+
+### Why the target framework cannot ride in the API baseline (measured, not argued)
+
+A tempting simplification: have `api-surface dump` emit a `W:<tfm>` line so a dropped framework
+shows up as a `removed=` line and the existing diff/`next-version` machinery bumps `x` for free - no
+network, no second guard, no `tfms-change:` convention. It was prototyped and **rejected**, and the
+reason is a measurement worth keeping:
+
+```
+dump net10.0 assembly -> 113 lines      dump net11.0 assembly -> 113 lines
+diff                  -> - W:net10.0 / + W:net11.0 / added=1 removed=1
+```
+
+**Apart from the `W:` line itself, the two frameworks' API surfaces are line-for-line identical.**
+So the only thing `W:` would add is a metadata row whose *value* changed: the diff would be
+reporting "I recorded a different string", not "the public API moved". That is the same information
+the TFM guard already reports, carried by more machinery (a dump change in every repository, all
+baselines regenerated, an adoption migration, and multi-target merging in `Get-Surface`).
+
+Two consequences, both already paid for once:
+
+- **Adoption would lie for one release.** Existing baselines carry no `W:` line, so the first
+  `dump` after the change reports `+ W:net11.0` → `added=1` → `$changed = true` for **every**
+  package. A one-off x bump across the board, for a change that shipped nothing.
+- **`W:` records one framework, not the set.** `Dump` reads a single assembly and `Get-Surface`
+  picks the newest `bin/Release/**/<Assembly>.dll` by timestamp, so a multi-targeted package would
+  record whichever assembly was built last and silently lose the other - a guard that answers
+  confidently and wrongly, which is worse than no guard.
+
+Hence: **the TFM set is not part of the API surface, and putting it in the baseline does not make it
+one.** Keep the dedicated guard (`tfms` / `tfms changed` in `scripts/release.ps1`, warn-only), and
+keep it sceptical: it reports `unmeasurable` - never `unchanged` - when the package sets do not
+overlap or coverage is partial.
 
 ## Working rules
 

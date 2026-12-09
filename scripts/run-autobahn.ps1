@@ -72,9 +72,9 @@ $startArgs = @{
         "run",
         "--project", "$RepoRoot/samples/PicoNode.Samples.Http/PicoNode.Samples.Http.csproj",
         "-c", "Release",
-        # The sample multi-targets net10.0;net11.0, and `dotnet run` refuses to choose one:
-        # "Your project targets multiple frameworks. Specify which framework to run."
-        "-f", "net10.0",
+        # -f stays explicit: it pins the output path the --no-build run reads
+        # (bin/Release/net11.0), even though the sample is now single-targeted.
+        "-f", "net11.0",
         "--no-build",
         "--", "--port", "$Port"
     )

@@ -8,5 +8,5 @@ PicoNode core unit tests and coding convention checks.
 - `TcpNodeTlsAcceptLoopTests` — TLS accept loop
 - `TcpNodeTest` / `UdpNodeTest` — node lifecycle
 - `CodingConventionTests` — source code XML doc convention checks
-- `TlsHandshakeReproTests` — TLS handshake regression tests (.NET 10)
+- `TlsHandshakeReproTests` — TLS handshake regression tests (raw `SslStream`)
 - `PackageReferenceTests` — NuGet dependency audit

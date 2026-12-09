@@ -133,8 +133,7 @@ public sealed class SessionShowcaseTests
         container.Build();
 
         // Create wwwroot for StaticFileMiddleware
-        // Unique per run: one process per target framework, run concurrently in CI, each deleting
-        // this tree in its own finally.
+        // Unique per run: concurrent runs each delete this tree in their own finally.
         var tempRoot = Path.Combine(
             Path.GetTempPath(),
             "PicoWebSessionTest-" + Guid.NewGuid().ToString("N")

@@ -20,12 +20,12 @@
 
   <!-- netstandard2.0 must NEVER AOT. Only source generators (PicoXxx.Gen)
        remain on netstandard2.0 (Roslyn loader compatibility) — Abs packages
-       moved to net10.0. Evaluated here where the TFM is known. -->
+       moved to net11.0. Evaluated here where the TFM is known. -->
   <PropertyGroup Condition="'$(TargetFrameworkIdentifier)' == '.NETStandard'">
     <PublishAot>false</PublishAot>
     <IsAotCompatible>false</IsAotCompatible>
     <!-- IsTrimmable / EnableTrimAnalyzer are NOT supported on netstandard2.0
-         (NETSDK1212) — net10.0 libraries opt in per-csproj. -->
+         (NETSDK1212) — net11.0 libraries opt in per-csproj. -->
     <TrimMode>partial</TrimMode>
   </PropertyGroup>
 </Project>

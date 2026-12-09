@@ -1,9 +1,9 @@
 namespace PicoNode.Tests;
 
 /// <summary>
-/// Isolated TDD tests to reproduce the TLS handshake EOF issue observed
-/// in SmokeTests on .NET 10. These tests bypass TcpNode entirely to
-/// determine whether the issue is in the runtime or in PicoNode's TLS code.
+/// Isolated TDD tests for the TLS handshake EOF issue once observed in
+/// SmokeTests. These tests bypass TcpNode entirely to determine whether such a
+/// failure is in the runtime or in PicoNode's TLS code.
 /// </summary>
 public sealed class TlsHandshakeReproTests
 {
@@ -31,7 +31,7 @@ public sealed class TlsHandshakeReproTests
             DateTimeOffset.UtcNow.AddMinutes(-1),
             DateTimeOffset.UtcNow.AddHours(1)
         );
-        // .NET 10: PFX roundtrip avoids "platform does not support ephemeral keys"
+        // PFX roundtrip avoids "platform does not support ephemeral keys"
         var pfx = cert.Export(X509ContentType.Pfx, "temp");
         return X509CertificateLoader.LoadPkcs12(
             pfx,
@@ -43,10 +43,10 @@ public sealed class TlsHandshakeReproTests
 
     /// <summary>
     /// RED: Minimal .NET SslStream test — does a raw SslStream
-    /// handshake succeed on .NET 10 with a self-signed cert?
+    /// handshake succeed with a self-signed cert?
     /// </summary>
     [Test]
-    public async Task RawSslStream_handshake_succeeds_on_dotnet10()
+    public async Task RawSslStream_handshake_succeeds_with_a_self_signed_cert()
     {
         using var cert = CreateSelfSignedCert();
 

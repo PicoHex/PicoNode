@@ -112,7 +112,13 @@ param(
     [switch]$Push,
     [switch]$AllowBranch,
     [switch]$ForceBaselineDrift,
-    [switch]$ResetOnYearChange
+    [switch]$ResetOnYearChange,
+    # A human statement about the bump, for a breaking change the API diff cannot see (a dropped
+    # TargetFramework is the canonical one). 'x' or 'y'; anything else is rejected. This is NOT
+    # derived from anything the script measures - see the TFM warning: the script's job is to make
+    # the fact visible, the version stays a human decision.
+    [ValidateSet("x", "y")]
+    [string]$Bump
 )
 
 $ErrorActionPreference = "Stop"
@@ -175,13 +181,20 @@ function Get-PackableProjects([string]$root) {
         if (-not $targetFrameworks) {
             $targetFrameworks = $propertyGroups | ForEach-Object { $_.TargetFramework } | Where-Object { $_ } | Select-Object -First 1
         }
-        if (-not $targetFrameworks) { $targetFrameworks = "net10.0" }
+        if (-not $targetFrameworks) { $targetFrameworks = "net11.0" }
         $projects += [pscustomobject]@{
             Path            = $file.FullName
             Directory       = $file.DirectoryName
             PackageId       = "$packageId".Trim()
             AssemblyName    = "$assemblyName".Trim()
-            TargetFramework = ("$targetFrameworks".Trim() -split ";")[0]
+            # The WHOLE set, not [0]. This value is compared against what the last release
+            # actually shipped (Test-TfmsChangedSince), and taking only the first element made a
+            # multi-targeted project look single-targeted - the same silent downgrade that let the
+            # net10.0 removal pass every gate in this repository.
+            TargetFramework = (@("$targetFrameworks".Trim() -split ";") |
+                    ForEach-Object { $_.Trim() } |
+                    Where-Object { $_ } |
+                    Sort-Object -Unique) -join ";"
         }
     }
     $duplicateIds = $projects | Group-Object -Property PackageId | Where-Object { $_.Count -gt 1 }
@@ -280,6 +293,137 @@ function Test-WireSnapshotChangedSince([string]$tag) {
     throw "git diff against $tag failed: $($diff.Output)"
 }
 
+# The target frameworks the last release actually SHIPPED, per package, read out of the
+# published .nupkg (lib/<tfm>/) rather than out of the csproj. The difference matters for the
+# same reason the missing-package rule reads the released baseline set instead of the projects
+# that still exist: a csproj is a DECLARATION, the nupkg is what a consumer restores.
+#
+# Why this has to exist at all: `next-version` takes --api-changed/--last/--year and nothing
+# else, and no api/*.public.txt carries a framework, so dropping a TFM is invisible to both.
+# v2026.6.x shipped net10.0;net11.0 and the repository then moved to net11.0 alone - an x-bump
+# class change (dotnet restore reports NETSDK1045 incompatibility) that the rule would have
+# recorded as "API unchanged". api-surface reads assemblies and compares text; it cannot see a
+# package's lib/ folders.
+#
+# Returns absent | changed | unchanged, deliberately the same three states as
+# Test-WireSnapshotChangedSince. Never throws: a feed hiccup, a 404 for a package that did not
+# exist yet, or an unreadable archive degrades to "unmeasurable" with the reason, because a
+# release must not fail over nuget.org being slow.
+function Get-ReleasedLibTfms([string]$tag, [string[]]$packageIds) {
+    # Offline switch, for the release script's own tests and for a CI box with no egress: the
+    # comparison is already WARN-only and must never block, so "the feed is not reachable" and
+    # "we were told not to reach it" deserve the same answer. Tests must not depend on nuget.org
+    # being up, and an exact-output assertion must not contain a live HTTP error string.
+    if ($env:PICOHEX_RELEASE_NO_FEED -eq "1") {
+        return [pscustomobject]@{ State = "unmeasurable"; Shipped = @{}; Reasons = @("feed lookup disabled (PICOHEX_RELEASE_NO_FEED=1)") }
+    }
+    $version = "$tag" -replace '^v', ''
+    $shipped = @{}
+    $unmeasurable = @()
+    foreach ($packageId in $packageIds) {
+        $lower = "$packageId".ToLowerInvariant()
+        $url = "https://api.nuget.org/v3-flatcontainer/$lower/$version/$lower.$version.nupkg"
+        $archive = Join-Path ([System.IO.Path]::GetTempPath()) "$lower.$version.$([guid]::NewGuid().ToString('N')).nupkg"
+        try {
+            Invoke-WebRequest -Uri $url -OutFile $archive -UseBasicParsing -TimeoutSec 30 -ErrorAction Stop | Out-Null
+        }
+        catch {
+            $unmeasurable += "${packageId}: $($_.Exception.Message)"
+            continue
+        }
+        try {
+            Add-Type -AssemblyName System.IO.Compression.FileSystem -ErrorAction SilentlyContinue
+            $zip = [System.IO.Compression.ZipFile]::OpenRead($archive)
+            try {
+                $tfms = @($zip.Entries |
+                        ForEach-Object { $_.FullName } |
+                        Where-Object { $_ -like "lib/*/*" -or $_ -like "lib/*/*/*" } |
+                        ForEach-Object { ($_ -split "/")[1] } |
+                        Where-Object { $_ } |
+                        Sort-Object -Unique)
+            }
+            finally { $zip.Dispose() }
+            if ($tfms.Count -eq 0) { $unmeasurable += "${packageId}: no lib/<tfm>/ in the package" }
+            else { $shipped[$packageId] = $tfms }
+        }
+        catch {
+            $unmeasurable += "${packageId}: $($_.Exception.Message)"
+        }
+        finally {
+            Remove-Item $archive -Force -ErrorAction SilentlyContinue
+        }
+    }
+    if ($unmeasurable.Count -gt 0) {
+        return [pscustomobject]@{ State = "unmeasurable"; Shipped = $shipped; Reasons = $unmeasurable }
+    }
+
+    # What `absent` means, and what it deliberately does not: it is returned only when NOT A SINGLE
+    # package could be fetched (nothing shipped under these ids at that tag). A repository whose
+    # packages ALL carry no lib/<tfm>/ - e.g. a release consisting solely of analyzer/generator
+    # packages that ship under analyzers/ instead - lands in $reasons and therefore reports
+    # `unmeasurable`, not `absent`. That is intentional: "we looked and the packages have no runtime
+    # assets" is a different statement from "there was nothing to look at", and only the second one is
+    # a clean absence. PicoInfra is not in that state today (its generators are bundled, not packed
+    # standalone), but the distinction is the point of the three states.
+    if ($shipped.Count -eq 0) {
+        return [pscustomobject]@{ State = "absent"; Shipped = @{}; Reasons = @() }
+    }
+    return [pscustomobject]@{ State = "measured"; Shipped = $shipped; Reasons = @() }
+}
+
+# Compares the TFM set released at $tag with the TFM set packed today, per package.
+function Test-TfmsChangedSince([string]$tag, [object[]]$projects) {
+    $ids = @($projects | ForEach-Object { $_.PackageId })
+    $released = Get-ReleasedLibTfms $tag $ids
+    if ($released.State -ne "measured") { return $released }
+
+    $moved = @()
+    $compared = 0
+    $uncompared = @()
+    foreach ($project in $projects) {
+        $id = $project.PackageId
+        # A package that did not exist at $tag cannot be compared - but "could not compare" must never
+        # be reported as "did not change". Skipping it silently is how a wholesale package rename (or an
+        # ID refactor) makes every entry `continue`, leaves $moved empty and returns a confident
+        # `unchanged`: a false all-clear, the worst failure this guard can have, because it is not an
+        # error - it is reassurance.
+        if (-not $released.Shipped.ContainsKey($id)) {
+            $uncompared += $id
+            continue
+        }
+        $compared++
+        $was = @($released.Shipped[$id] | Sort-Object)
+        $now = @("$($project.TargetFramework)" -split ";" | ForEach-Object { $_.Trim() } | Where-Object { $_ } | Sort-Object -Unique)
+        if (($was -join ",") -ne ($now -join ",")) {
+            $moved += "${id}: was $($was -join ', ') -> now $($now -join ', ')"
+        }
+    }
+
+    $coverage = "$compared/$($projects.Count)"
+    if ($compared -eq 0 -and $released.Shipped.Count -gt 0) {
+        return [pscustomobject]@{
+            State   = "unmeasurable"
+            Shipped = $released.Shipped
+            Reasons = @("no package id in this release existed at ${tag} (renamed? the two sets are not comparable)")
+            Moved   = @()
+        }
+    }
+    if ($moved.Count -eq 0) {
+        if ($compared -lt $projects.Count) {
+            # Partial coverage: nothing moved among the packages we could look at, but some were never
+            # compared. `unchanged` would be a claim about all of them, so it is not available.
+            return [pscustomobject]@{
+                State   = "unmeasurable"
+                Shipped = $released.Shipped
+                Reasons = @("only $coverage packages could be compared against ${tag}; not compared: $($uncompared -join ', ')")
+                Moved   = @()
+            }
+        }
+        return [pscustomobject]@{ State = "unchanged"; Shipped = $released.Shipped; Reasons = @(); Moved = @(); Coverage = $coverage }
+    }
+    return [pscustomobject]@{ State = "changed"; Shipped = $released.Shipped; Reasons = @(); Moved = $moved; Coverage = $coverage; Uncompared = $uncompared }
+}
+
 # -- locate and build the api-surface tool ------------------------------------
 
 $toolDirectory = Join-Path $PSScriptRoot "api-surface"
@@ -287,7 +431,7 @@ if (-not (Test-Path $toolDirectory)) { $toolDirectory = Join-Path $RepoRoot "scr
 if (-not (Test-Path (Join-Path $toolDirectory "ApiSurface.csproj"))) {
     Fail "api-surface tool not found (looked in '$PSScriptRoot/api-surface' and '$RepoRoot/scripts/api-surface')"
 }
-$script:ToolDll = Join-Path $toolDirectory "bin/Release/net10.0/picohex-api-surface.dll"
+$script:ToolDll = Join-Path $toolDirectory "bin/Release/net11.0/picohex-api-surface.dll"
 $script:ToolExit = 0
 
 Write-Step "Building api-surface tool"
@@ -464,11 +608,46 @@ try {
         $wireChange = Test-WireSnapshotChangedSince $lastTag
     }
 
+    $decisionProjects = if ($lastTag) { Get-PackableProjects $RepoRoot } else { @() }
+
+    # Get-PackableProjects is a measurement: it returns data and says nothing. The note about
+    # multi-targeting belongs here, at the one place that decided to show anything, or it repeats
+    # once per call (that function runs four times a release) and drowns the warnings it exists to
+    # surface - a warning nobody can see is a warning that is not there.
+    foreach ($project in $decisionProjects) {
+        $tfmCount = @(@("$($project.TargetFramework)" -split ";") | Where-Object { $_ }).Count
+        if ($tfmCount -gt 1) {
+            Write-Note "$($project.PackageId) multi-targets ($($project.TargetFramework)): the TFM guard compares the SET, so this is measured"
+        }
+    }
+
+    # Same question for the TFM set: "did the frameworks a consumer can restore against change".
+    # next-version cannot see it and no api baseline carries it, so it is measured the way the wire
+    # is - against what the last release SHIPPED (the .nupkg's lib/<tfm> folders).
+    $tfmChange = "not compared"
+    $tfmMoved = @()
+    $tfmReasons = @()
+    if ($lastTag) {
+        # Test-TfmsChangedSince returns the ANSWER in State ("changed" / "unchanged") when it could
+        # measure, and only "absent" / "unmeasurable" when it could not.
+        $tfmResult = Test-TfmsChangedSince $lastTag $decisionProjects
+        switch ("$($tfmResult.State)") {
+            "changed" { $tfmChange = "changed"; $tfmMoved = @($tfmResult.Moved) }
+            "unchanged" { $tfmChange = "unchanged" }
+            "absent" { $tfmChange = "absent" }
+            default { $tfmChange = "UNMEASURABLE"; $tfmReasons = @($tfmResult.Reasons) }
+        }
+    }
+
+    # Get-PackableProjects is cheap (it parses csproj XML, no build), and the decision block is at
+    # script scope where Invoke-Build's local $projects is not visible - so read it again here,
+    # only when there is a last tag worth comparing against.
     $apiChanged = "false"
     if ($changed) { $apiChanged = "true" }
     $versionArgs = @("next-version", "--api-changed", $apiChanged, "--year", (Get-Date).Year)
     if ($lastTag) { $versionArgs += @("--last", $lastTag) }
     if ($ResetOnYearChange) { $versionArgs += "--reset-on-year-change" }
+    if ($Bump) { $versionArgs += @("--bump", $Bump) }
     $nextVersion = @(Invoke-Tool $versionArgs)[-1].Trim()
     if ($script:ToolExit -ne 0) { Fail "next-version failed" }
 
@@ -484,6 +663,23 @@ try {
     else {
         Write-Note "wire hash    : (no snapshot at $($script:WireSnapshotRelativePath)) - the wire is UNPINNED"
     }
+
+    $tfmsNow = @($decisionProjects | ForEach-Object { "$($_.TargetFramework)" -split ";" } | Where-Object { $_ } | Sort-Object -Unique) -join ", "
+    Write-Host "   tfms         : $tfmsNow"
+    if (-not $lastTag) { Write-Host "   tfms changed : (no last tag to compare)" }
+    elseif ($tfmChange -eq "UNMEASURABLE") {
+        # The field only: the reasons belong with the other warnings, after `next version`, where
+        # every note in this report lives. Printing them here split the block in two.
+        Write-Host "   tfms changed : UNMEASURABLE" -ForegroundColor Yellow
+    }
+    elseif ($tfmChange -eq "absent") {
+        Write-Host "   tfms changed : absent (no package of $lastTag on nuget.org)"
+    }
+    elseif ($tfmChange -eq "changed") {
+        Write-Host "   tfms changed : changed (vs ${lastTag}): $($tfmMoved -join '; ')" -ForegroundColor Yellow
+    }
+    else { Write-Host "   tfms changed : $tfmChange (vs $lastTag)" }
+
     Write-Host "   next version : v$nextVersion" -ForegroundColor Green
 
     # WARN, never block. A release script that refuses to run is a release script people
@@ -503,6 +699,23 @@ try {
         Write-Note "  'wire-change:' line - the JSON-RPC 2.0 conformance change is exactly such a commit,"
         Write-Note "  and 'API changed : $apiChanged' does not describe it. From the next release on, this"
         Write-Note "  comparison is exact."
+    }
+
+    # The TFM half, same posture as the wire half: WARN only. next-version has no framework input
+    # and no api/*.public.txt carries one, so the version rule is blind to a dropped target - and a
+    # consumer restoring it gets an incompatibility from dotnet, not a warning from us.
+    if ($tfmChange -eq "changed") {
+        Write-Note "the TARGET FRAMEWORKS MOVED since ${lastTag}:" -NoNewline
+        Write-Note " $($tfmMoved -join '; ')"
+        Write-Note "  that is an x-bump class change, and 'API changed : $apiChanged' cannot say it:"
+        Write-Note "  api-surface reads assemblies and no baseline carries a framework. The commit that"
+        Write-Note "  dropped or added one must carry a line starting with 'tfms-change:', in the same"
+        Write-Note "  spirit as 'wire-change:'."
+    }
+    elseif ($tfmChange -eq "UNMEASURABLE") {
+        Write-Note "the target frameworks could not be compared against ${lastTag}:"
+        foreach ($reason in $tfmReasons) { Write-Note "  $reason" }
+        Write-Note "  treat a framework change as UNANNOUNCED and check the csproj diff by hand."
     }
 
     $branchName = @((Invoke-GitRaw @("rev-parse", "--abbrev-ref", "HEAD")).Output)[0].Trim()
