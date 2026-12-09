@@ -30,6 +30,10 @@ that must outlive the workspace belongs in a tracked doc (or in a commit message
   reported the same warning on every RID. Delete `bin/` and `obj/` before believing either answer. A warning
   seen on the first run after a change is real until a clean rebuild says otherwise, and the clean rebuild -
   not the re-run - is what says it.
+- **`IL3053` is the aggregate; `IL3050` is the one that names the member.** Without
+  `-p:TrimmerSingleWarn=false` ILC prints one `IL3053: Assembly 'X' produced AOT analysis warnings` and no
+  location, so the log says *a dependency is dirty* without saying where. Add the flag to **diagnose** - the
+  gate's `warning IL[23]xxx` match catches either form, so the flag changes the message, not the verdict.
 
 - **A centralized version bump also needs `--force-evaluate`.** `Directory.Build.props` turns on
   `RestorePackagesWithLockFile`, and the ~30 gitignored `packages.lock.json` files hold the old graph.
