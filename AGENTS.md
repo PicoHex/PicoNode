@@ -160,6 +160,16 @@ A release whose diff is documented nowhere is not finished; it is just uploaded.
   proved nothing about the refactor. Before attributing a red run, ask whether the same suite is red on a
   commit that cannot have caused it; a flake makes every attribution in the repository unusable, which is
   why it is a defect of its own and ranks above the optimisation you were measuring.
+  **That flake is now diagnosed and fixed** (`test(web):`). It was the test, not the
+  stream: it asserted `data: [DONE]` against the buffer that had carried the *previous* event, without
+  reading until the terminator arrived. A chunk is one write the response writer completes, so two frames
+  written back to back leave the pipe as one chunk or as two depending on whether the writer's read
+  continuation beats the handler's next write - a transport detail the SSE contract says nothing about.
+  Measured on the loop that ran the real test method: **134/500 and 400/1000 failed on an idle 16-core
+  machine, 11/1000 under a 2-CPU mask, 0/1000 with both cores saturated** (saturation keeps the pipe
+  reader off the CPU that would split the chunk, so load *hides* this one). With the read loop waiting for
+  the frame: 0/3000. The E2E `test_cancellation` failure was a second, unrelated instance of the same
+  shape - it sampled the handler's counters between two adjacent increments and called the gap a hang.
 - **`Speedup > 1` is not the verdict** - a ratio inside the 5 % dead band, or an interval containing
   parity, is inconclusive. This repository's perf work does not use PicoBench (`PerfHarness` is
   hand-rolled), so the equivalent discipline is: a floor is a *bound*, an allocation ceiling carries
