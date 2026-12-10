@@ -277,59 +277,33 @@ internal sealed class TcpConnectionReceiveLoop
         CancellationToken cancellationToken
     ) => await handler.OnReceivedAsync(context, buffer, cancellationToken).ConfigureAwait(false);
 
-    /// <summary>
-    /// Starts the receive and hands the caller the operation's own <see cref="ValueTask{T}"/> instead of
-    /// awaiting it here.
-    /// </summary>
-    /// <remarks>
-    /// <para>
-    /// The <c>async</c> keyword was costing a heap allocation per suspension. A suspending
-    /// <c>async ValueTask&lt;int&gt;</c> boxes its state machine on the way into
-    /// <c>AwaitUnsafeOnCompleted</c> - measured at ~128 B per suspension, and payload-independent (64-,
-    /// 512- and 4096-byte payloads all cost 128.9 B/round trip; pipelining keeps it at one box per batch
-    /// rather than per message, which is how it was attributed to the suspension and not to the traffic).
-    /// Returning the operation's own ValueTask moves the await into the pump's state machine, which is
-    /// allocated once per CONNECTION: one state machine instead of two, and none per message. Measured
-    /// on the echo hot-path floor: 129 -> 0.5-0.8 B/round trip (152-248 B per 300 round trips, nine
-    /// runs), with throughput unchanged inside the noise band.
-    /// </para>
-    /// <para>
-    /// What this deliberately does not change. <b>Consumption:</b> the ternary selects ONE ValueTask
-    /// instance (one branch runs, not both) and the single caller awaits it exactly once, so nothing is
-    /// consumed twice - the removed <c>IsCompletedSuccessfully ? .Result : await</c> shape was the one that
-    /// could read a result as well as await. <b>Exception timing:</b> a synchronous throw (a receive on a
-    /// socket or stream disposed underneath us, <c>GetMemory</c> on a completed writer) now escapes this
-    /// method synchronously instead of being captured into a faulted ValueTask. That is not observable at
-    /// the call site: the pump is itself an <c>async Task&lt;TcpCloseReason&gt;</c>, so the throw lands in
-    /// the pump's Task either way, from the same expression, with the pump having executed no further
-    /// statement - <see cref="ExecuteReceiveLoopAsync"/>'s ordered-teardown catch sees the same fault, at
-    /// the same point, with the same <c>_connectionCts</c> state. The pump keeps no try/catch of its own for
-    /// the timing to interact with.
-    /// </para>
-    /// </remarks>
-    private ValueTask<int> ReceiveIntoPipeBufferAsync(CancellationToken cancellationToken)
+    private async ValueTask<int> ReceiveIntoPipeBufferAsync(CancellationToken cancellationToken)
     {
         var memory = _pipe.Writer.GetMemory(_receiveBufferSize);
 
-        // One branch runs, so exactly one ValueTask exists and the caller owns it; the TLS path and the
-        // plain path are awaited in the same place.
-        return _stream is not null
-            ? _stream.ReadAsync(memory, cancellationToken)
-            : _socket.ReceiveAsync(memory, SocketFlags.None, cancellationToken);
+        if (_stream is not null)
+        {
+            var readOp = _stream.ReadAsync(memory, cancellationToken);
+            return readOp.IsCompletedSuccessfully
+                ? readOp.Result
+                : await readOp.ConfigureAwait(false);
+        }
+
+        var receiveOperation = _socket.ReceiveAsync(memory, SocketFlags.None, cancellationToken);
+        return receiveOperation.IsCompletedSuccessfully
+            ? receiveOperation.Result
+            : await receiveOperation.ConfigureAwait(false);
     }
 
-    /// <summary>
-    /// Advances the writer and returns its own flush <see cref="ValueTask{T}"/> for the same reason as
-    /// <see cref="ReceiveIntoPipeBufferAsync"/>: the await belongs to the pump's per-connection state
-    /// machine, not to a per-suspension box. <c>Advance</c> still runs here, because it must follow the
-    /// receive that produced <paramref name="bytesRead"/> and precede the flush - the ordering is unchanged.
-    /// </summary>
-    private ValueTask<FlushResult> FlushReceivedBytesAsync(
+    private async ValueTask<FlushResult> FlushReceivedBytesAsync(
         int bytesRead,
         CancellationToken cancellationToken
     )
     {
         _pipe.Writer.Advance(bytesRead);
-        return _pipe.Writer.FlushAsync(cancellationToken);
+        var flushOperation = _pipe.Writer.FlushAsync(cancellationToken);
+        return flushOperation.IsCompletedSuccessfully
+            ? flushOperation.Result
+            : await flushOperation.ConfigureAwait(false);
     }
 }

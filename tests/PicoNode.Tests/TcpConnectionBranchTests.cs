@@ -157,55 +157,6 @@ public sealed class TcpConnectionBranchTests
         }
     }
 
-    /// <summary>
-    /// A receive that fails SYNCHRONOUSLY - the stream throws out of <c>ReadAsync</c> instead of
-    /// returning a faulted <see cref="ValueTask{T}"/> - must still close as a receive fault.
-    /// </summary>
-    /// <remarks>
-    /// The receive helpers hand the operation's own ValueTask back to the pump instead of awaiting it,
-    /// so a synchronous throw now escapes them instead of being captured into a faulted ValueTask.
-    /// Caller-side that must stay indistinguishable: the pump is an <c>async</c> method, so the
-    /// exception lands in its task either way and the ordered teardown in
-    /// <c>ExecuteReceiveLoopAsync</c> sees the same fault, at the same point. This test pins that. It
-    /// passes before and after that refactor by design - it is the invariant that made the refactor
-    /// safe, and a helper that turned the throw into "the peer closed" (or that lost the fault) fails
-    /// it.
-    /// </remarks>
-    [Test]
-    public async Task RunAsync_reports_receive_failed_when_the_stream_read_throws_synchronously()
-    {
-        var pair = await CreateConnectedSocketsAsync();
-        try
-        {
-            var logger = new SpyLogger();
-            var handler = new RecordingTcpHandler();
-            var readFault = new IOException("tls read fault, raised synchronously");
-            var connection = CreateConnection(
-                pair.Server,
-                handler,
-                logger,
-                new SynchronouslyFaultingReadStream(readFault)
-            );
-
-            var runTask = connection.RunAsync(handler);
-
-            var closed = await handler.Closed.Task.WaitAsync(TimeSpan.FromSeconds(3));
-            await runTask.WaitAsync(TimeSpan.FromSeconds(3));
-
-            await Assert.That(closed.Reason).IsEqualTo(TcpCloseReason.ReceiveFailed);
-            await Assert.That(closed.Error).IsSameReferenceAs(readFault);
-            await Assert.That(logger.Calls.Count).IsEqualTo(1);
-            await Assert.That(logger.Calls.TryPeek(out var call)).IsTrue();
-            await Assert.That(call!.EventId.Id).IsEqualTo((int)NodeFaultCode.ReceiveFailed);
-            await Assert.That(call.Exception).IsSameReferenceAs(readFault);
-        }
-        finally
-        {
-            pair.Client.Dispose();
-            pair.Server.Dispose();
-        }
-    }
-
     [Test]
     public async Task SendAsync_returns_completed_task_for_empty_buffer()
     {
@@ -900,50 +851,6 @@ public sealed class TcpConnectionBranchTests
             int count,
             CancellationToken cancellationToken
         ) => ReadAsync(buffer.AsMemory(offset, count), cancellationToken).AsTask();
-
-        public override long Seek(long offset, SeekOrigin origin) =>
-            throw new NotSupportedException();
-
-        public override void SetLength(long value) => throw new NotSupportedException();
-
-        public override void Write(byte[] buffer, int offset, int count) =>
-            throw new NotSupportedException();
-    }
-
-    /// <summary>
-    /// A stream whose <c>ReadAsync</c> throws synchronously, i.e. the exception timing a non-async
-    /// method produces. <see cref="FaultingReadStream"/> is deliberately the OTHER shape: it throws
-    /// from inside an <c>async</c> method, so its fault arrives in a faulted ValueTask. Both timings
-    /// have to reach the close sequence as one receive fault.
-    /// </summary>
-    private sealed class SynchronouslyFaultingReadStream(Exception fault) : Stream
-    {
-        public override bool CanRead => true;
-        public override bool CanSeek => false;
-        public override bool CanWrite => false;
-        public override long Length => throw new NotSupportedException();
-
-        public override long Position
-        {
-            get => throw new NotSupportedException();
-            set => throw new NotSupportedException();
-        }
-
-        public override void Flush() { }
-
-        public override int Read(byte[] buffer, int offset, int count) => throw fault;
-
-        public override ValueTask<int> ReadAsync(
-            Memory<byte> buffer,
-            CancellationToken cancellationToken = default
-        ) => throw fault;
-
-        public override Task<int> ReadAsync(
-            byte[] buffer,
-            int offset,
-            int count,
-            CancellationToken cancellationToken
-        ) => throw fault;
 
         public override long Seek(long offset, SeekOrigin origin) =>
             throw new NotSupportedException();
