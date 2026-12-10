@@ -88,7 +88,17 @@ def read_cancel_probe():
 
 
 def wait_for_cancel_probe(predicate, timeout=5.0):
-    """Poll the server-side probe until `predicate` holds, then return the last sample."""
+    """Poll the server-side probe until `predicate` holds, then return the last sample.
+
+    The predicate must describe the WHOLE state the caller is going to assert on, because
+    this returns the first sample that satisfies it: a predicate satisfied by half of a
+    transition hands the assertions a sample taken in the middle of it. That is not
+    hypothetical here - the handler increments `cancel_observed` and `exited` on adjacent
+    instructions, so a snapshot between them reads `{'cancel_observed': 1, 'exited': 0}`,
+    which is indistinguishable from a handler that never unwound. Waiting for all three
+    counters is waiting for an event (the unwind completed), not waiting longer: the
+    counters only ever increase, so once the predicate holds every later sample holds too.
+    """
     deadline = time.time() + timeout
     probe = read_cancel_probe()
     while not predicate(probe) and time.time() < deadline:
@@ -133,7 +143,9 @@ def test_cancellation():
         # (3) The server-side handler itself must have observed the disconnect (its token
         # fired) and unwound. This is the probe endpoint's whole purpose.
         probe = wait_for_cancel_probe(
-            lambda p: p["cancel_observed"] > before["cancel_observed"] or p["exited"] > before["exited"],
+            lambda p: p["entered"] > before["entered"]
+            and p["cancel_observed"] > before["cancel_observed"]
+            and p["exited"] > before["exited"],
             timeout=5.0,
         )
         assert probe["entered"] == before["entered"] + 1, (
