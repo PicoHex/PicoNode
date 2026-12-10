@@ -625,6 +625,10 @@ dotnet run --project benchmarks/PicoNode.Http.Benchmarks/PicoNode.Http.Benchmark
 
 Бенчмарки охватывают разбор HTTP, диспетчеризацию маршрутизатора (попадание/промах/405), полный конвейер и локальные round-trips.
 
+`tests/PicoNode.PerfHarness` — это не бенчмарк, а регрессионный шлюз: нижняя граница числа echo-обменов в
+секунду и потолок **64 B на один echo-обмен в 4 КиБ**, оба с измеренным запасом; запускается в CI и в шлюзе
+публикации. Если выделение памяти на сообщение вернётся, сборка упадёт, вместо того чтобы дойти до продакшена.
+
 ## Требования
 
 - **.NET 11.0+** (все семь пакетов: PicoNode, PicoNode.Abs, PicoNode.Http, PicoJsonRpc, PicoNode.Web, PicoNode.Web.Session.Abs, PicoWeb)

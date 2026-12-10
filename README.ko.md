@@ -625,6 +625,10 @@ dotnet run --project benchmarks/PicoNode.Http.Benchmarks/PicoNode.Http.Benchmark
 
 벤치마크는 HTTP 파싱, 라우터 디스패치(hit/miss/405), 전체 파이프라인, localhost 왕복을 다룹니다.
 
+`tests/PicoNode.PerfHarness` 는 벤치마크가 아니라 회귀 게이트입니다. echo 초당 왕복 횟수에 하한을, 4 KiB
+echo 왕복당 할당에 **64 B 상한**을 두며, 둘 다 실측 여유를 갖습니다. CI 와 릴리스 게이트에서 실행되므로
+메시지당 할당이 다시 생기면 운영에 도달하기 전에 빌드가 실패합니다.
+
 ## 요구 사항
 
 - **.NET 11.0+** (7개 패키지 모두: PicoNode, PicoNode.Abs, PicoNode.Http, PicoJsonRpc, PicoNode.Web, PicoNode.Web.Session.Abs, PicoWeb)

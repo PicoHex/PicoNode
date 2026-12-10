@@ -641,6 +641,11 @@ dotnet run --project benchmarks/PicoNode.Http.Benchmarks/PicoNode.Http.Benchmark
 
 Benchmarks cover HTTP parsing, router dispatch (hit/miss/405), full pipeline, and localhost round-trips.
 
+`tests/PicoNode.PerfHarness` is the regression gate rather than a benchmark: a floor on echo round trips
+per second and an allocation ceiling of **64 B per 4 KiB echo round trip**, both with measured head-room,
+run in CI and in the release gate. A per-message allocation that creeps back fails the build instead of
+reaching production.
+
 ## Requirements
 
 - **.NET 11.0+** (all seven packages: PicoNode, PicoNode.Abs, PicoNode.Http, PicoJsonRpc, PicoNode.Web, PicoNode.Web.Session.Abs, PicoWeb)

@@ -625,6 +625,11 @@ dotnet run --project benchmarks/PicoNode.Http.Benchmarks/PicoNode.Http.Benchmark
 
 ベンチマークは HTTP パース、ルーターのディスパッチ（ヒット/ミス/405）、フルパイプライン、localhost のラウンドトリップをカバーします。
 
+`tests/PicoNode.PerfHarness` はベンチマークではなく回帰ゲートです。echo の 1 秒あたり往復回数に下限を、
+4 KiB echo 往復あたりのアロケーションに **64 B の上限**を設定し、いずれも実測の余裕を持たせています。
+CI とリリースゲートで実行され、メッセージあたりのアロケーションが再発すれば、生産環境に届く前にビルドが
+失敗します。
+
 ## 要件
 
 - **.NET 11.0+** (7 パッケージすべて: PicoNode, PicoNode.Abs, PicoNode.Http, PicoJsonRpc, PicoNode.Web, PicoNode.Web.Session.Abs, PicoWeb)

@@ -67,8 +67,13 @@ The local build proves the commit packs; it publishes nothing. The tag is the re
 ./scripts/release.ps1 -Push     # refreshes api/, commits chore(release): vX.Y.Z, tags, pushes
 ```
 
-`.github/workflows/release.yml` then gates publication on its `verify` job (restore + build, all ten test
-projects, the version-shape assertion) — `publish` reaches NuGet only through `needs: verify`. Never tag
+`.github/workflows/release.yml` then gates publication on its `verify` job — restore, build, all ten test
+projects, **the AOT publish + run verification** (`scripts/test-aot-publish.ps1 -RuntimeIdentifier linux-x64`)
+and the version-shape assertion; `publish` reaches NuGet only through `needs: verify`. The AOT step is part of
+that gate because it once was absent from it: v2026.7.0 published while `ci` was red on all five RIDs, the AOT
+gate naming a reflection path inside a dependency, and `verify` - restore, build, every suite - answering
+"green" to a question it never asked. Read the live step list rather than this sentence if the two disagree;
+the workflow is the gate. Never tag
 by hand, and never `dotnet nuget push` from a workstation.
 
 ## If the guard refuses

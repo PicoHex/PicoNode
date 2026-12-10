@@ -625,6 +625,11 @@ dotnet run --project benchmarks/PicoNode.Http.Benchmarks/PicoNode.Http.Benchmark
 
 Los benchmarks cubren el análisis HTTP, el despacho del enrutador (acierto/fallo/405), el pipeline completo y los viajes de ida y vuelta en localhost.
 
+`tests/PicoNode.PerfHarness` no es un benchmark sino una barrera de regresión: un mínimo de idas y vueltas
+echo por segundo y un techo de **64 B por ida y vuelta echo de 4 KiB**, ambos con margen medido, ejecutados en
+CI y en la barrera de publicación. Si vuelve una asignación por mensaje, la compilación falla en lugar de llegar
+a producción.
+
 ## Requisitos
 
 - **.NET 11.0+** (los siete paquetes: PicoNode, PicoNode.Abs, PicoNode.Http, PicoJsonRpc, PicoNode.Web, PicoNode.Web.Session.Abs, PicoWeb)

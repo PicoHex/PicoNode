@@ -1,7 +1,8 @@
 # AGENTS.md
 
 Orientation for agents (and humans) working in this repository. Keep it short and factual, and add to it
-when you learn something the hard way. Note that `**/superpowers/` is gitignored (`.gitignore:416`), so the
+when you learn something the hard way. Note that `**/superpowers/` is gitignored (`grep -n 'superpowers' .gitignore`
+- a line number here has already rotted once), so the
 SDD ledgers and design plans under `.superpowers/` and `docs/superpowers/` never leave this machine: anything
 that must outlive the workspace belongs in a tracked doc (or in a commit message) instead.
 

@@ -3,9 +3,11 @@ namespace PicoNode.PerfHarness;
 /// <summary>
 /// The performance floor for the TCP echo hot path: a lower bound on round trips per second and an
 /// upper bound on the bytes the round trip allocates. Both are bounds with headroom, never a snapshot
-/// of the number the harness printed — the printed numbers are recorded in
-/// <c>.superpowers/sdd/2026-10-22-test-quality/task-T4.5-report.md</c> together with the spread they were
-/// measured over (1-CPU and 2-CPU affinity masks, unpinned), and every constant below is derived from it.
+/// of the number the harness printed. The RATE floor comes from
+/// <c>.superpowers/sdd/2026-10-22-test-quality/task-T4.5-report.md</c>, together with its 1-CPU/2-CPU
+/// spread. The ALLOCATION ceiling does not: it was re-derived in <c>751ec31</c> when the receive path
+/// stopped allocating per message, and its derivation sits on the constant below - that report still
+/// records the superseded 753 B / 2048 budget.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -65,12 +67,13 @@ public sealed class TcpEchoHotPathFloors
     /// <item><description>a per-message payload copy (<c>ToArray()</c>, a clone) costs 4096 B at this
     /// payload size.</description></item>
     /// </list>
-    /// </list>
-    /// A reading a little above that range is the TEST HOST's own work inside the window, not the echo
-    /// path - one host process reported 129 and another 142 for the SAME binary, and a first run after a
-    /// rebuild reads in the teens. The spread follows what else the host ran during the 300 round trips,
-    /// not the payload, so read a small residue as noise and only a reading near the 128 B line as the
-    /// regression this bound exists to catch.
+    /// A reading above that range but well below 64 is the TEST HOST's own work inside the window, not the
+    /// echo path: a first run after a rebuild reads in the teens, and twenty back-to-back runs of the
+    /// untouched tree measured 1 B/round trip fifteen times, 2 twice and 14 three times - max 14, never
+    /// near the bound. (The 129 and 142 an earlier version of this comment cited were the path itself
+    /// before <c>751ec31</c>, not host noise, which is why quoting them here would read as permission to
+    /// ignore a reading this ceiling actually fails.) At or above 64 is a per-message allocation, which is
+    /// the regression this bound exists to catch.
     /// 64 B/round trip is 2x below the cheapest known per-message async allocation and ~80x above the
     /// top of the measured allocation-free range, so a boxed state machine cannot hide under it while
     /// ordinary scheduler noise cannot trip it (one thread-pool or timer object inside a

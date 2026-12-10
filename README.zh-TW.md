@@ -625,6 +625,10 @@ dotnet run --project benchmarks/PicoNode.Http.Benchmarks/PicoNode.Http.Benchmark
 
 基準涵蓋 HTTP 解析、路由器分發（命中/未命中/405）、完整管線以及 localhost 往返。
 
+`tests/PicoNode.PerfHarness` 是回歸閘門而非基準測試：它為 echo 每秒往返次數設下限，並為每次 4 KiB
+echo 往返的配置設 **64 B 上限**，兩者皆帶實測餘量，在 CI 與發佈閘門中執行。若每次訊息的配置重新出現，
+建置會失敗，而不是流到生產。
+
 ## 需求
 
 - **.NET 11.0+** (全部七個套件: PicoNode, PicoNode.Abs, PicoNode.Http, PicoJsonRpc, PicoNode.Web, PicoNode.Web.Session.Abs, PicoWeb)
