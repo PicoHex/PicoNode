@@ -11,11 +11,13 @@ namespace PicoNode.PerfHarness;
 /// </summary>
 /// <remarks>
 /// <para>
-/// The two bounds catch different regressions. The rate floor is a catastrophe tripwire: a lock added
-/// around the send path, an extra syscall per message or a per-message buffer copy halves the rate and
-/// trips it. The allocation budget is the sharp one: a per-message <c>ToArray()</c>, a cloned buffer or
-/// a closure per receive costs a few hundred bytes per message and barely moves the rate on a machine
-/// with spare GC headroom, but it cannot hide from the budget.
+/// The two bounds catch different regressions, and they do not have the same resolution. The allocation
+/// budget is the sharp one: a per-message <c>ToArray()</c>, a cloned buffer or a closure per receive costs
+/// a few hundred bytes per message and barely moves the rate on a machine with spare GC headroom, but it
+/// cannot hide from the budget. The rate floor is a tripwire whose resolution depends on the machine it
+/// runs on, so it has two tiers - a loud one while this harness has the box to itself, and a quiet one for
+/// <c>dotnet test PicoNode.slnx</c>, where nine other suites share the cores (see
+/// <see cref="ContendedRoundTripsPerSecondFloor"/> for the measured spread that forced the split).
 /// </para>
 /// <para>
 /// Noise is handled by taking the <b>best</b> of <see cref="Rounds"/> rounds: scheduler noise can only
@@ -40,16 +42,66 @@ public sealed class TcpEchoHotPathFloors
     /// <summary>Round trips spent before any measurement: JIT, pipe setup, pool warm-up.</summary>
     private const int WarmUpRoundTrips = 100;
 
-    /// <summary>Measured rounds; the floor is asserted against the fastest one.</summary>
-    private const int Rounds = 3;
+    /// <summary>
+    /// Measured rounds; the floor is asserted against the fastest one. Five rather than three because the
+    /// first round of a starved run carries the warm-up and the whole population: the one red run this
+    /// change fixes read 874, 1624 and 1792 round trips/s in its three rounds, i.e. still climbing when the
+    /// window closed. A slow round is noise here (the floor takes the best), so sampling more of them costs
+    /// half a second and removes the case where every sample landed inside the queued stretch.
+    /// </summary>
+    private const int Rounds = 5;
 
     private const int RoundTripsPerRound = 300;
 
     /// <summary>
-    /// ~1/3 of the fastest round trip rate measured on a 1-CPU affinity mask (see the report for the
-    /// measured spread). Below this the echo path is not the code this harness measured.
+    /// The floor for the <b>quiet</b> tier: ~1/3 of the fastest round trip rate measured on a 1-CPU
+    /// affinity mask (see the report for the measured spread). Below this the echo path is not the code
+    /// this harness measured. Applied only while this harness is measurably alone on the machine.
     /// </summary>
     private const double RoundTripsPerSecondFloor = 2_000;
+
+    /// <summary>
+    /// The floor for the <b>contended</b> tier - the one CI runs, because <c>dotnet test PicoNode.slnx</c>
+    /// starts nine other suites alongside this one.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// Measured, because the quiet constant is a flake here rather than a bound. Under a 2-CPU affinity
+    /// mask with the whole solution running, the best of three rounds read, across twenty runs, 1792 /
+    /// 3783 / 4664 / 4909 / 5507 / 5757 / 5990 / 6424 / 7085 / 8626 / 9262 / 9494 / 9553 / 9620 / 9965 /
+    /// 10750 / 13033 / 16485 round trips/s: a 9x spread around a floor of 2000, which is exactly how one
+    /// run in twenty-two (the 1792) went red on an unchanged echo path. With the harness alone on the same
+    /// machine the same binary read 13765-19121 round trips/s, so the drop is the machine, not the code
+    /// under test.
+    /// </para>
+    /// <para>
+    /// 800 is 2.2x below the worst of those windows and 17x below the quiet population: a tripwire for an
+    /// order-of-magnitude collapse, not a resolution instrument. What the rate assertion cannot resolve,
+    /// the allocation budget can - a per-message copy or clone is invisible in a rate that varies 9x and
+    /// unmissable in the budget.
+    /// </para>
+    /// <para>
+    /// Two normalisations were measured and rejected rather than assumed. Scaling by
+    /// <see cref="MachineCalibration"/>'s handoff probe (the scaling the <see cref="PerfHarnessTests"/>
+    /// floors use) over-corrects here by an order of magnitude: that probe reads 3000-130000 handoffs/s
+    /// under the mask against a 775795/s baseline, so <see cref="MachineCalibration.Scale"/> clamps at its
+    /// 0.05 floor and turns this bound into 100 round trips/s - decoration. A bare-socket-loopback ceiling
+    /// measured in the same window is no better: the node-to-ceiling ratio read 0.159-0.934 across fourteen
+    /// runs, so a ratio bound below that spread is the same tripwire with a second socket server to keep.
+    /// </para>
+    /// </remarks>
+    private const double ContendedRoundTripsPerSecondFloor = 800;
+
+    /// <summary>
+    /// The handoff rate below which the machine counts as contended, as a fraction of
+    /// <see cref="MachineCalibration.HandoffBaseline"/>. The probe is a poor <b>scale</b> (it collapses
+    /// 125x under a mask) but a wide-margin <b>classifier</b>: measured 1.3-2.4M handoffs/s with the
+    /// harness alone and 0.7k-133k while ten test processes shared two cores, so half the baseline sits an
+    /// order of magnitude away from both populations. A window that misreads as quiet is one that was
+    /// genuinely fast - the mask-3 sample that read 2.4M handoffs/s also measured 13033 round trips/s,
+    /// 6.5x above the quiet tier's floor.
+    /// </summary>
+    private const double QuietHandoffFraction = 0.5;
 
     /// <summary>
     /// The receive path is allocation-free per message. The budget is placed between the two
@@ -91,6 +143,10 @@ public sealed class TcpEchoHotPathFloors
         await using var harness = await EchoHarness.StartAsync();
         await using var client = await harness.ConnectAsync();
 
+        // Opened before the warm-up and closed after the last round: the tier the floor is taken from has
+        // to describe the same window the rounds were measured in.
+        var window = MachineCalibration.Start();
+
         await RoundTripsAsync(client.Stream, payload, readBuffer, WarmUpRoundTrips);
 
         var rates = new double[Rounds];
@@ -102,20 +158,33 @@ public sealed class TcpEchoHotPathFloors
             rates[round] = RoundTripsPerRound / Math.Max(stopwatch.Elapsed.TotalSeconds, 1e-6);
         }
 
+        // Which floor applies is a property of the machine this window observed, not of the code under
+        // test: a run that shares the box with nine other suites is held to the contended tier.
+        var calibration = window.Worst();
+        var quiet =
+            calibration.HandoffsPerSecond
+            >= MachineCalibration.HandoffBaseline * QuietHandoffFraction;
+        var floor = quiet ? RoundTripsPerSecondFloor : ContendedRoundTripsPerSecondFloor;
+
         var best = rates.Max();
         Console.WriteLine(
             $"tcp-echo-hot-path rate rounds=[{string.Join(", ", rates.Select(r => r.ToString("F0")))}] "
-                + $"best={best:F0} round-trips/s floor={RoundTripsPerSecondFloor:F0} "
-                + $"headroom={best / RoundTripsPerSecondFloor:F1}x"
+                + $"best={best:F0} round-trips/s tier={(quiet ? "quiet" : "contended")} floor={floor:F0} "
+                + $"headroom={best / floor:F1}x "
+                + $"[cpu {calibration.CpuUpdatesPerSecond:F0}/s vs {MachineCalibration.CpuBaseline:F0}, "
+                + $"handoff {calibration.HandoffsPerSecond:F0}/s vs {MachineCalibration.HandoffBaseline:F0}]"
         );
 
         await Assert
             .That(best)
-            .IsGreaterThan(RoundTripsPerSecondFloor)
+            .IsGreaterThan(floor)
             .Because(
-                $"the echo hot path must sustain {RoundTripsPerSecondFloor:F0} round trips/s; the best of "
-                    + $"{Rounds} rounds was {best:F0}/s (rounds: {string.Join(", ", rates.Select(r => r.ToString("F0")))}). "
-                    + "A single slow round is noise (the floor takes the best), all rounds slow is a regression."
+                $"the echo hot path must sustain {floor:F0} round trips/s on a {(quiet ? "quiet" : "contended")} "
+                    + $"machine (best of {Rounds} rounds: {best:F0}/s, rounds: "
+                    + $"{string.Join(", ", rates.Select(r => r.ToString("F0")))}). The window measured cpu "
+                    + $"{calibration.CpuUpdatesPerSecond:F0}/s vs {MachineCalibration.CpuBaseline:F0} and handoff "
+                    + $"{calibration.HandoffsPerSecond:F0}/s vs {MachineCalibration.HandoffBaseline:F0}. A single "
+                    + "slow round is noise (the floor takes the best), all rounds slow is a regression."
             );
     }
 
