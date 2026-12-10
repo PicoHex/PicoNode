@@ -50,11 +50,28 @@ public sealed class TcpEchoHotPathFloors
     private const double RoundTripsPerSecondFloor = 2_000;
 
     /// <summary>
-    /// The echo path is expected to be allocation-free per message apart from the async plumbing.
-    /// Measured ~N B/round trip (see report); the budget is ~4x that, so it tolerates a different
-    /// runtime's async bookkeeping but not a per-message payload copy.
+    /// The receive path is allocation-free per message. The budget is placed between the two
+    /// populations that were actually measured, not near the number the harness prints:
+    /// <list type="bullet">
+    /// <item><description>an allocation-free receive path measures 0.5-0.8 B/round trip (152-248 B over
+    /// a 300-round-trip window, nine runs) - the per-connection pipe and state-machine set-up
+    /// amortised over the window, not per-message work;</description></item>
+    /// <item><description>the cheapest known per-message async cost is ~128 B: an
+    /// <c>async ValueTask</c> helper that suspends on the socket receive boxes its state machine once
+    /// per suspension. The ablation ladder that found it recorded 128.9 B/round trip at 64-, 512- and
+    /// 4096-byte payloads - payload-independent, so the cost follows the suspension and not the
+    /// traffic - and this harness reproduces it at its own 4096-byte point (129 B). It is the
+    /// regression this bound exists to catch;</description></item>
+    /// <item><description>a per-message payload copy (<c>ToArray()</c>, a clone) costs 4096 B at this
+    /// payload size.</description></item>
+    /// </list>
+    /// 64 B/round trip is 2x below the cheapest known per-message async allocation and ~80x above the
+    /// top of the measured allocation-free range, so a boxed state machine cannot hide under it while
+    /// ordinary scheduler noise cannot trip it (one thread-pool or timer object inside a
+    /// 300-round-trip window is ~1 B/round trip). The previous 2048 tolerated the box sixteen times
+    /// over: a regression could triple the per-message allocation and still read green.
     /// </summary>
-    private const double AllocatedBytesPerRoundTripCeiling = 2_048;
+    private const double AllocatedBytesPerRoundTripCeiling = 64;
 
     [Test]
     public async Task Echo_round_trip_rate_stays_above_the_floor()
