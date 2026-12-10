@@ -153,6 +153,12 @@ A release whose diff is documented nowhere is not finished; it is just uploaded.
 
 - **Pre-register the prediction, and treat <15 % as no result.** A measurement that recovers less than
   the noise band is not evidence of a win; say "no measurable difference" instead of a small percentage.
+- **A hot-path change needs the platform in the loop, not just the suite.** A receive refactor that
+  removed one boxed state machine per suspension read 1556/1556 green on Windows and turned **linux-x64**
+  red twice, at two different SSE tests (`Each_event_reaches_the_client_before_the_handler_writes_the_next`
+  failed in 14 ms on a truncated body, and the SSE E2E harness reported `entered:1, cancel_observed:1,
+  exited:0`). Cancellation reached the handler and the handler never finished: a teardown difference, on a
+  platform this machine does not run. Reverted, not carried - the change bought allocations only.
 - **`Speedup > 1` is not the verdict** - a ratio inside the 5 % dead band, or an interval containing
   parity, is inconclusive. This repository's perf work does not use PicoBench (`PerfHarness` is
   hand-rolled), so the equivalent discipline is: a floor is a *bound*, an allocation ceiling carries
