@@ -295,6 +295,10 @@ overlap or coverage is partial.
   (`http.https://github.com.proxy`) or directly. Sometimes only one works, and the
   symptom is `Failed to connect to github.com port 443`. Start with `git ls-remote origin main`; if that
   fails, retry with `-c http.https://github.com.proxy=` (and vice versa) before blaming credentials.
+  **If the scoped override still fails while `curl --noproxy '*' https://github.com` returns 200, empty
+  ALL three keys - `-c http.proxy= -c https.proxy= -c http.https://github.com.proxy=` - and check the
+  proxy port is listening at all (`/dev/tcp/127.0.0.1/10808`): a dead local proxy reproduces the same
+  `Failed to connect` as a blocked github, and overriding only the scoped key leaves git pointed at it.
 - `curl` does not read git's proxy setting, so `curl https://api.nuget.org/...` returns an empty response while
   `dotnet restore` works: add `-x socks5h://127.0.0.1:10808`. After a fresh publish, `dotnet restore` can still
   report NU1102 for the new version until `dotnet nuget locals http-cache --clear` - the version list is cached
