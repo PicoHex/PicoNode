@@ -11,7 +11,7 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: "Version to publish, <year>.<x>.<y> (e.g. 2026.10.0). A dispatch carries no tag."
+        description: "Version to publish, <year>.<x>.<y>. A dispatch carries no tag."
         required: true
         type: string
 

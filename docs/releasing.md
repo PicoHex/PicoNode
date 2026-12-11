@@ -38,7 +38,8 @@ build anywhere but `main`, and `scripts/release.ps1` refuses to tag anywhere but
 ```bash
 bash tools/release-build.sh                      # artifacts -> $TMPDIR/rel-<short-sha>, outside the repo
 OUT=/var/tmp/release bash tools/release-build.sh # somewhere else (must be outside the repository)
-VERSION=2026.10.0 bash tools/release-build.sh    # pin the package version
+VERSION=<year>.<x>.<y> bash tools/release-build.sh  # pin the version; take it from
+                                                 # `scripts/release.ps1 -DryRun`, never from this line
 ```
 
 Always start it with `bash` (not `./tools/release-build.sh`): the work tree is checked out with
