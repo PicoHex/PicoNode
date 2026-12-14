@@ -142,7 +142,7 @@ least four entries.
 | one-header collection | 368.00 | **96.00** | −73.9 % | ≤ 160 — **hit** |
 | `WebResults.Json(200, 37 B)` | 640.00 | **264.00** | −58.8 % | ≤ 420 — **hit** |
 | loopback PicoWeb GET, JIT | 2096.00 | **1720.00** | −17.9 % | ≤ 1750 — **hit** |
-| loopback PicoWeb GET, AOT | 2096.00 | **1763.42** | −15.9 % | ≤ 1750 — **MISSED by 13.4 B** |
+| loopback PicoWeb GET, AOT | 2096.00 (2096.00–2139.42) | **1720.00–1796.24** (median 1720.19, n = 7) | −17.9 % at the median, −14.3 % at the worst | ≤ 1750 — **at the ceiling, inside the row's own spread** |
 
 The rows that explain the rest, and the cost of the threshold:
 
@@ -157,13 +157,40 @@ The rows that explain the rest, and the cost of the threshold:
 collection) + 64 (the UTF-8 body) = 264. `HttpResponse.Headers`' default `new()` was itself 112 B of
 throwaway (a `List` + a `Dictionary` for an empty collection) and is now 40.
 
-**The loopback AOT row misses its ceiling, and the reason is in the prediction, not the change.** The
-registered arithmetic was `2096 − (368 − 112) = 1840` against a `≤ 1750` ceiling; the saving actually
-delivered is 376 B (JIT) / 333 B (AOT), because the response side lost more than the estimate
-(480 → 104 rather than 480 → 384). What it does not lose is the AOT protocol baseline: that side
-measures 1555 there against 1512 on JIT (its own suspension boxes, unchanged by this work), so the
-AOT total lands 43 B higher and 13.4 B past the ceiling. The row is above the 15 % band, so it is a
-real result reported as a near-miss rather than rounded into a hit.
+**The loopback AOT row needs its spread, not a single number — this section first reported it wrong.**
+It said `1763.42` because three runs happened to agree; seven independent processes give 1720.00,
+1720.00, 1720.00, 1720.19, 1720.19, 1763.42, 1796.24 (median 1720.19, mode 1720.00, spread 76 B).
+That is not this change's noise: the baseline row in the registration above was itself a range
+(2096.00–2139.42) for the same reason — the async state machines a real socket forces suspend a
+different number of times per run, and every suspension that happens is a box. So the honest
+statement is that the AOT row sits **at** the ≤ 1750 ceiling — at the median and in five of seven
+runs, −17.9 % at the median and −14.3 % at the worst — and that the row's resolution (±76 B) is
+several times anybody's margin: 13.4 B is not a quantity this row can measure, in either direction.
+The JIT row is the one to quote: 1720.00 in every run, before and after the version-counter work
+below.
+
+Why AOT sits higher at all is unchanged from the registration: the AOT protocol side measures 1555
+against 1512 on JIT (its own suspension boxes, not this work), so the same 376 B response-side saving
+lands higher. The registered arithmetic (`2096 − (368 − 112) = 1840`) was also pessimistic about the
+response itself, which lost 376 B rather than 256.
+
+**What candidate 2 moved, and what it deliberately did not.** Two details of this class are
+caller-visible contracts rather than storage choices, and both survive the rewrite:
+
+- **`GetValues` throws `InvalidOperationException` when the collection is modified while its iterator
+  is in flight.** The list-backed implementation inherited that from `List<T>.Enumerator`'s version
+  check. An index-based iterator left alone enumerates a collection that grew underneath it and
+  returns different values — a change from "fails loudly" to "quietly different", which no allocation
+  win is allowed to make. It is kept with one `int` counter bumped in `Add` and compared once per
+  step: **zero allocation**, and the object stays in the same size class (16-byte header + `_entries`
+  + `_index` + `_count` + `_version` = 40 B, exactly what the empty-collection row measures), so **no
+  row above moved** — re-measured after the counter was added, not assumed. Pinned by
+  `GetValues_throws_when_the_collection_is_modified_mid_enumeration` and mutation-proven twice:
+  deleting the check and deleting the increment each turn that test red with the other 24 green.
+- **The `int` indexer keeps `List<T>`'s `ArgumentOutOfRangeException`**, not an array's
+  `IndexOutOfRangeException`, for the same reason: callers can catch the type.
+
+Enumeration order, `IReadOnlyList`, `Count` and `TryGetValue` are unchanged.
 
 ### Not touched, as registered
 

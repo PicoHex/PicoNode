@@ -239,6 +239,49 @@ public sealed class HttpHeaderCollectionTests
         await Assert.That(values.Any()).IsFalse();
     }
 
+    // ── Modified during enumeration ───────────────────────────────
+
+    /// <summary>
+    /// <see cref="HttpHeaderCollection.GetValues"/> throws when the collection is modified
+    /// while its iterator is in flight — the contract the list-backed implementation had for
+    /// free (<c>List&lt;T&gt;.Enumerator</c>'s version check) and which the index-based
+    /// iterator has to keep by hand now that the list is gone.
+    /// <para>
+    /// This is the evidence that candidate 2 did not change observable behaviour: the
+    /// version counter exists for exactly this, and a collection that grew under a live
+    /// enumeration is a caller bug this class reports rather than hides.
+    /// </para>
+    /// </summary>
+    [Test]
+    public async Task GetValues_throws_when_the_collection_is_modified_mid_enumeration()
+    {
+        var headers = new HttpHeaderCollection();
+        headers.Add("Set-Cookie", "a=1");
+        headers.Add("X-Other", "noise");
+        headers.Add("Set-Cookie", "b=2");
+
+        var seen = new List<string>();
+        await Assert
+            .That(() =>
+            {
+                foreach (var value in headers.GetValues("Set-Cookie"))
+                {
+                    seen.Add(value);
+                    if (seen.Count == 1)
+                    {
+                        headers.Add("Set-Cookie", "c=3");
+                    }
+                }
+            })
+            .Throws<InvalidOperationException>();
+
+        // the first value was yielded before the modification, and the iterator stopped there
+        await Assert.That(seen.Count).IsEqualTo(1);
+        await Assert.That(seen[0]).IsEqualTo("a=1");
+        // the collection itself is unharmed, and a fresh enumeration sees all three
+        await Assert.That(headers.GetValues("Set-Cookie").Count()).IsEqualTo(3);
+    }
+
     // ── Performance (smoke test, not a benchmark) ─────────────────
 
     [Test]

@@ -41,6 +41,12 @@ public sealed class HttpHeaderCollection : IReadOnlyList<KeyValuePair<string, st
 
     private int _count;
 
+    /// <summary>Bumped by every <see cref="Add"/>, read by <see cref="GetValues"/>'s
+    /// iterator — the "modified during enumeration" contract the list-backed
+    /// implementation had for free and this one has to keep explicitly (see
+    /// <see cref="GetValues"/>).</summary>
+    private int _version;
+
     /// <summary>Case-insensitive key to the index of its FIRST entry; null until a
     /// lookup on a collection past <see cref="IndexThreshold"/> builds it.</summary>
     private Dictionary<string, int>? _index;
@@ -87,6 +93,7 @@ public sealed class HttpHeaderCollection : IReadOnlyList<KeyValuePair<string, st
         _index?.TryAdd(key, _count);
         _entries[_count] = KeyValuePair.Create(key, value);
         _count++;
+        _version++;
     }
 
     public void Add(KeyValuePair<string, string> item) => Add(item.Key, item.Value);
@@ -117,10 +124,32 @@ public sealed class HttpHeaderCollection : IReadOnlyList<KeyValuePair<string, st
         return false;
     }
 
+    /// <summary>
+    /// Every value stored under <paramref name="key"/>, in insertion order.
+    /// <para>
+    /// <b>Throws <see cref="InvalidOperationException"/> when the collection is modified
+    /// while the enumeration is in flight.</b> That is not new behaviour: the list-backed
+    /// implementation this one replaced inherited it from <c>List&lt;T&gt;.Enumerator</c>,
+    /// which checks its own version on every <c>MoveNext</c>. Removing the list therefore
+    /// means keeping the check by hand — a caller that enumerates values while adding
+    /// headers used to fail loudly, and a version that quietly enumerated a collection
+    /// that grew underneath it would be an observable change in this class's contract,
+    /// not an implementation detail of the storage. One int compare per yielded step, no
+    /// allocation.
+    /// </para>
+    /// </summary>
     public IEnumerable<string> GetValues(string key)
     {
+        // Captured when the iterator first runs (the first MoveNext), exactly when
+        // List<T>'s enumerator captured its own version — so calling GetValues() and
+        // adding BEFORE enumerating stays legal, as it was.
+        var version = _version;
         for (var i = 0; i < _count; i++)
         {
+            if (version != _version)
+                throw new InvalidOperationException(
+                    "Collection was modified; enumeration operation may not execute."
+                );
             if (string.Equals(_entries[i].Key, key, StringComparison.OrdinalIgnoreCase))
             {
                 yield return _entries[i].Value;
