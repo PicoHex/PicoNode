@@ -144,24 +144,51 @@ internal static class JsonRpcWire
     );
 
     /// <summary>The frame as UTF-8 JSON, WITHOUT the NDJSON terminator.</summary>
-    public static byte[] Encode(JsonRpcFrame frame)
+    public static byte[] Encode(JsonRpcFrame frame) => EncodeFrame(frame, terminator: null);
+
+    /// <summary>
+    /// The frame as one NDJSON LINE: the same bytes as <see cref="Encode"/> with the
+    /// terminator already in the last byte of the SAME array.
+    /// <para>
+    /// The terminator used to be a third array — <see cref="Encode"/>'s result copied
+    /// into a new array one byte longer by <see cref="NdjsonFramer"/> — which is a
+    /// whole frame of copying to append one byte. Nothing about the emitted bytes moves
+    /// (the order of writes is the writer's business, not the buffer's); what moves is
+    /// how many arrays the frame is copied through on the way out.
+    /// </para>
+    /// </summary>
+    internal static byte[] EncodeNdjson(JsonRpcFrame frame) =>
+        EncodeFrame(frame, terminator: (byte)'\n');
+
+    private static byte[] EncodeFrame(JsonRpcFrame frame, byte? terminator)
     {
-        var buffer = new ArrayBufferWriter<byte>(256);
-        // NOT `using`: a using variable cannot be passed by `ref` (CS1657) and every
-        // helper below needs `ref` — see the type remarks. try/finally is the same
-        // contract: Dispose() == Flush() hands over the pending bytes on the happy
-        // path, on an early return and on an exception alike. It does not close a
-        // container, so the normal path still closes the root object itself.
-        var writer = new JsonWriter(buffer);
+        // ONE buffer for the frame, and ONE exact-sized array out of it — see
+        // JsonFrameBuffer for what the ArrayBufferWriter + ToArray pair cost (312 B of
+        // writer, 536 B of a needless grow, 264 B of copy-out, then a 264 B copy in the
+        // framer just to append the terminator).
+        var buffer = new JsonFrameBuffer();
         try
         {
-            WriteFrame(ref writer, frame);
+            // NOT `using`: a using variable cannot be passed by `ref` (CS1657) and every
+            // helper below needs `ref` — see the type remarks. try/finally is the same
+            // contract: Dispose() == Flush() hands over the pending bytes on the happy
+            // path, on an early return and on an exception alike. It does not close a
+            // container, so the normal path still closes the root object itself.
+            var writer = new JsonWriter(buffer);
+            try
+            {
+                WriteFrame(ref writer, frame);
+            }
+            finally
+            {
+                writer.Dispose();
+            }
+            return buffer.ToExactArray(terminator);
         }
         finally
         {
-            writer.Dispose();
+            buffer.Release();
         }
-        return buffer.WrittenSpan.ToArray();
     }
 
     /// <summary>The frame as JSON text (the string face of <see cref="Encode"/>).</summary>
@@ -583,10 +610,15 @@ internal static class JsonRpcWire
     {
         if (raw.Length == 0)
             return false;
-        byte[] utf8;
+        // The payload's UTF-8 is TRANSIENT — parsed once, then copied into the writer's
+        // own buffer — so it needs no heap array at all: stack for the ordinary payload,
+        // pooled beyond it (the same shape as WriteEscapedValue below). The exact byte
+        // count is measured first, so the span is neither too small to encode into nor
+        // reserved at a 3x worst case that would push an ordinary payload onto the pool.
+        int needed;
         try
         {
-            utf8 = StrictUtf8.GetBytes(raw);
+            needed = StrictUtf8.GetByteCount(raw);
         }
         catch (ArgumentException)
         {
@@ -597,35 +629,63 @@ internal static class JsonRpcWire
             // that sees caller text and must never be a throw site.
             return false;
         }
+        byte[]? rented = null;
+        Span<byte> scratch =
+            needed <= 512
+                ? stackalloc byte[needed]
+                : (rented = ArrayPool<byte>.Shared.Rent(needed));
         try
         {
-            var reader = new JsonReader(utf8, MaxPayloadDepth);
-            if (!reader.Read())
-                return false;
-            // trailing whitespace/newlines are NOT an error (a value followed by
-            // whitespace is still one value); trailing JUNK is, and a second value
-            // is not "one value" either
-            var compact = ContainsLineBreak(raw) ? new ArrayBufferWriter<byte>(utf8.Length) : null;
-            WalkValue(ref reader, utf8, compact);
-            if (reader.Read())
-                return false;
-            if (compact is null)
+            int written;
+            try
             {
-                // fast path: text that is ALREADY one line goes out verbatim, so a
-                // valid payload's bytes (non-ASCII text included) never move just
-                // because it was parsed
-                writer.WriteRawValue(utf8);
+                written = StrictUtf8.GetBytes(raw, scratch);
             }
-            else
+            catch (ArgumentException)
             {
-                // only text carrying a line break is re-emitted, and then compactly
-                writer.WriteRawValue(compact.WrittenSpan);
+                return false;
             }
-            return true;
+            var utf8 = scratch[..written];
+            try
+            {
+                var reader = new JsonReader(utf8, MaxPayloadDepth);
+                if (!reader.Read())
+                    return false;
+                // trailing whitespace/newlines are NOT an error (a value followed by
+                // whitespace is still one value); trailing JUNK is, and a second value
+                // is not "one value" either
+                var compact = ContainsLineBreak(raw)
+                    ? new ArrayBufferWriter<byte>(utf8.Length)
+                    : null;
+                WalkValue(ref reader, utf8, compact);
+                if (reader.Read())
+                    return false;
+                if (compact is null)
+                {
+                    // fast path: text that is ALREADY one line goes out verbatim, so a
+                    // valid payload's bytes (non-ASCII text included) never move just
+                    // because it was parsed. The writer COPIES them — WriteRaw stages
+                    // into its own span, or hands the bytes straight to the buffer — so
+                    // the scratch span may be stack or pool without the frame ever
+                    // aliasing it.
+                    writer.WriteRawValue(utf8);
+                }
+                else
+                {
+                    // only text carrying a line break is re-emitted, and then compactly
+                    writer.WriteRawValue(compact.WrittenSpan);
+                }
+                return true;
+            }
+            catch (FormatException)
+            {
+                return false;
+            }
         }
-        catch (FormatException)
+        finally
         {
-            return false;
+            if (rented is not null)
+                ArrayPool<byte>.Shared.Return(rented);
         }
     }
 

@@ -28,10 +28,21 @@ public static class NdjsonFramer
     public static byte[] Encode<T>(T envelope)
         where T : class
     {
-        // A frame has one wire shape, whichever face of the codec produced it.
-        var jsonBytes =
-            envelope is JsonRpcFrame frame ? JsonRpcWire.Encode(frame)
-            : Encoding.UTF8.GetBytes(JsonRpcCodec.Serialize(envelope));
+        // A frame has one wire shape, whichever face of the codec produced it — and on
+        // the frame path that shape now costs ONE array: the encoder writes the line
+        // into its own buffer and puts the terminator in the last byte of the result,
+        // instead of returning the frame and letting this method copy the whole thing
+        // into an array one byte longer.
+        if (envelope is JsonRpcFrame frame)
+        {
+            var line = JsonRpcWire.EncodeNdjson(frame);
+            // The cap is on the FRAME, not on its terminator: ReadAsync counts the bytes
+            // between line breaks, and the number the encoder fails on must not move.
+            if (line.Length - 1 > MaxFrameBytes)
+                throw new InvalidOperationException($"frame exceeds {MaxFrameBytes} bytes");
+            return line;
+        }
+        var jsonBytes = Encoding.UTF8.GetBytes(JsonRpcCodec.Serialize(envelope));
         if (jsonBytes.Length > MaxFrameBytes)
             throw new InvalidOperationException($"frame exceeds {MaxFrameBytes} bytes");
         var withNl = new byte[jsonBytes.Length + 1];
