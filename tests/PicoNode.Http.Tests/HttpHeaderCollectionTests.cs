@@ -261,6 +261,71 @@ public sealed class HttpHeaderCollectionTests
         }
     }
 
+    // ── The array's growth slack is not entries ───────────────────
+
+    /// <summary>
+    /// The entry array is allocated with slack (two slots for the first header, then
+    /// doubling), so <see cref="HttpHeaderCollection.Count"/> and the array's length
+    /// disagree for one- and three-header collections. Enumerating the ARRAY instead of
+    /// the entries hands out the empty slots as headers with a null Key — which is not a
+    /// wrong count, it is a NullReferenceException in the first consumer that reads a
+    /// Key (the HTTP/2 response writer, in the suite this was found by).
+    /// </summary>
+    [Test]
+    [Arguments(1)]
+    [Arguments(2)]
+    [Arguments(3)]
+    [Arguments(5)]
+    public async Task Enumeration_yields_entries_and_never_the_growth_slack(int count)
+    {
+        var headers = new HttpHeaderCollection();
+        for (var i = 0; i < count; i++)
+        {
+            headers.Add($"X-Header-{i}", $"value-{i}");
+        }
+
+        var list = headers.ToList();
+
+        await Assert.That(list.Count).IsEqualTo(count);
+        for (var i = 0; i < count; i++)
+        {
+            await Assert.That(list[i].Key).IsEqualTo($"X-Header-{i}");
+            await Assert.That(list[i].Value).IsEqualTo($"value-{i}");
+        }
+        await Assert.That(headers[^1].Key).IsEqualTo($"X-Header-{count - 1}");
+    }
+
+    /// <summary>
+    /// The lookup index is built lazily and must stay authoritative once it exists: an
+    /// entry added AFTER that point has to be visible to the next lookup, and a duplicate
+    /// key added after it must still read back the FIRST occurrence. A stale index is
+    /// silent in the obvious direction (the lookup that built it still works) and only
+    /// shows up on the next key.
+    /// </summary>
+    [Test]
+    public async Task Index_built_by_a_lookup_sees_entries_added_afterwards()
+    {
+        var headers = new HttpHeaderCollection();
+        for (var i = 0; i < 4; i++)
+        {
+            headers.Add($"X-Num-{i}", $"v{i}");
+        }
+
+        // builds the index
+        await Assert.That(headers.TryGetValue("x-num-0", out var first)).IsTrue();
+        await Assert.That(first).IsEqualTo("v0");
+
+        headers.Add("X-Late", "late");
+        headers.Add("X-Num-0", "later");
+
+        await Assert.That(headers.TryGetValue("x-late", out var late)).IsTrue();
+        await Assert.That(late).IsEqualTo("late");
+        await Assert.That(headers.TryGetValue("X-NUM-0", out var stillFirst)).IsTrue();
+        await Assert.That(stillFirst).IsEqualTo("v0");
+        await Assert.That(headers.Count).IsEqualTo(6);
+        await Assert.That(headers.GetValues("x-num-0").Count()).IsEqualTo(2);
+    }
+
     // ── GetEnumerator returns KVP ─────────────────────────────────
 
     [Test]
