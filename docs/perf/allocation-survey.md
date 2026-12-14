@@ -92,3 +92,82 @@ in the server process). JIT and NativeAOT are reported separately and never merg
 | — | `HttpRequest.Headers` default `new Dictionary(...)` (80 B, replaced on every parse) | 856 -> 776 (**-9 %**) -- **below the 15 % band: not a candidate on its own** | trivial, but not worth a measurement round by itself |
 | — | chunked body: `MemoryStream(body)` -> the existing `ReadOnlySequenceStream` (88 B) | 1432 -> 1344 (**-6 %**) -- **below the band** | the `ToArray()` copy (280 B) cannot go without a buffer-release protocol: `Body`/`BodyStream` outlive the parse, and `ArrayBufferWriter` cannot surrender its array |
 | — | `HttpResponseSerializer`'s two `BufferSegment`s (96 B, -22 % of `Serialize`) | **rejected as a win**: removing them means copying the body into the header buffer, and the exact-sized array that would take (232 + body -> 512, 536 B) costs *more* than the two nodes unless the buffer is rented -- which needs a release protocol `Serialize`'s return type cannot express | measured, not assumed: 344 (`omitBody`) + 96 (segments) vs a 536 B single array |
+
+## Step 2 — what the two candidates actually measured
+
+The table above is the registration (written before any code changed). This section is what the
+implementations cost, on the same machine and the same probe, three independent processes per row,
+JIT and NativeAOT published separately. `<15 %` is the no-result band this repository uses; every
+row below clears it unless it says otherwise.
+
+### Candidate 1 — `NdjsonFramer.Encode` + `JsonRpcWire.Encode`
+
+One growable buffer per frame (`JsonFrameBuffer`, `ArrayPool`-backed, copied out once and returned),
+the NDJSON terminator written into the last byte of that same output array, and the payload's UTF-8
+in a stack/pool scratch span instead of a heap array.
+
+| | before | after | delta | pre-registered |
+|---|---|---|---|---|
+| `rpc.ndjson.encode.request.300b`, JIT | 1672.00 | **392.00** | −76.6 % | ≤ 800 — **hit** |
+| `rpc.ndjson.encode.request.300b`, AOT | 1576.00 | **296.00** | −81.2 % | ≤ 760 — **hit** |
+| `rpc.wire.encode.request.300b` (no terminator), JIT | 1408.00 | **392.00** | −72.2 % | — |
+| `rpc.wire.encode.request.300b`, AOT | 1312.00 | **296.00** | −77.4 % | — |
+
+Where the 1576 went, measured one piece at a time rather than inferred from the total:
+
+| piece | AOT bytes |
+|---|---|
+| `ArrayBufferWriter` object + its 256-byte array | 312 |
+| a **second** array: the root `{` is committed at depth 0 (the writer's `CommitBare` flushes it), so the next `GetSpan(256)` sees 255 free bytes, asks for 256 and the buffer grows to 512 | 536 |
+| `Encoding.UTF8.GetBytes` of the payload text, purely to parse it once | 200 |
+| `WrittenSpan.ToArray()` | 264 |
+| `NdjsonFramer` copying that into an array one byte longer | 264 |
+
+296 after = the 264-byte returned frame (237 bytes + header) + the 32-byte buffer object. The 96 B
+that separates JIT (392) from AOT (296) is the payload branch this path already paid before the
+change — 1672 − 1576 = 96 then, 392 − 296 = 96 now — so it is not something the change introduced.
+
+The first cut of this was **wrong in a way only a large frame exposed**: `IBufferWriter.Write` calls
+`GetSpan()` with no size hint once the span it was handed is consumed, and an empty answer is a hard
+`ArgumentOutOfRangeException(nameof(writer))` rather than a retry. The guard short-circuited on a 0
+hint, so a 513-byte frame threw while a 236-byte one was fine.
+
+### Candidate 2 — `HttpHeaderCollection`
+
+Entry array on the first `Add` (two slots), index built on the first lookup of a collection with at
+least four entries.
+
+| | before | after | delta | pre-registered |
+|---|---|---|---|---|
+| one-header collection | 368.00 | **96.00** | −73.9 % | ≤ 160 — **hit** |
+| `WebResults.Json(200, 37 B)` | 640.00 | **264.00** | −58.8 % | ≤ 420 — **hit** |
+| loopback PicoWeb GET, JIT | 2096.00 | **1720.00** | −17.9 % | ≤ 1750 — **hit** |
+| loopback PicoWeb GET, AOT | 2096.00 | **1763.42** | −15.9 % | ≤ 1750 — **MISSED by 13.4 B** |
+
+The rows that explain the rest, and the cost of the threshold:
+
+| | JIT bytes | AOT bytes |
+|---|---|---|
+| empty collection (the object alone) | 40.00 | 0 (ILC stack-allocates it: not measurable) |
+| one header | 96.00 | 96.00 |
+| three headers (array doubled to 4 slots, still no dictionary) | 184.00 | 184.00 |
+| five headers + a lookup (index built) | 664.00 | 664.00 |
+
+`web.results.json` decomposes exactly: 104 (the `HttpResponse` object) + 96 (the one-header
+collection) + 64 (the UTF-8 body) = 264. `HttpResponse.Headers`' default `new()` was itself 112 B of
+throwaway (a `List` + a `Dictionary` for an empty collection) and is now 40.
+
+**The loopback AOT row misses its ceiling, and the reason is in the prediction, not the change.** The
+registered arithmetic was `2096 − (368 − 112) = 1840` against a `≤ 1750` ceiling; the saving actually
+delivered is 376 B (JIT) / 333 B (AOT), because the response side lost more than the estimate
+(480 → 104 rather than 480 → 384). What it does not lose is the AOT protocol baseline: that side
+measures 1555 there against 1512 on JIT (its own suspension boxes, unchanged by this work), so the
+AOT total lands 43 B higher and 13.4 B past the ceiling. The row is above the 15 % band, so it is a
+real result reported as a near-miss rather than rounded into a hit.
+
+### Not touched, as registered
+
+`HttpResponseSerializer`'s two `BufferSegment`s, `HttpRequest`'s default dictionary, the chunked
+body's `MemoryStream`, exact-route matching, the middleware chain, SSE per event, HTTP/2 and WebSocket
+frame writing, and the HPACK/HTTP-2 read views — all unchanged, all still measured in the tables
+above at their original numbers.
