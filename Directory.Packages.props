@@ -58,7 +58,7 @@
     <PackageVersion Include="PicoCfg.Abs" Version="2026.13.*" />
     <PackageVersion Include="PicoDI" Version="2026.13.*" />
     <PackageVersion Include="PicoDI.Abs" Version="2026.13.*" />
-    <PackageVersion Include="PicoJetson" Version="2026.18.*" />
+    <PackageVersion Include="PicoJetson" Version="2026.19.*" />
     <PackageVersion Include="PicoLog" Version="2026.13.*" />
     <PackageVersion Include="PicoLog.Abs" Version="2026.13.*" />
 
