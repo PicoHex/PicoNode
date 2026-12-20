@@ -16,6 +16,14 @@
     <TrimMode Condition="'$(TrimMode)' == ''">full</TrimMode>
     <StackTraceSupport>false</StackTraceSupport>
     <UseSystemResourceKeys>true</UseSystemResourceKeys>
+    <!-- Size, not Speed. Measured on win-x64, Echo sample, same tree: 2,788,352 -> 2,522,624 bytes
+         (-9.6 %). Part of that is ILC's dehydrate switch, which its targets only add on Windows when
+         OptimizationPreference is Size (`$(_targetOS) != 'win' or Size or IlcDehydrate`), so a Linux
+         measurement would show less and is not the number to quote.
+         Only aggressive projects take this - the four samples - and none of them is packable, so it
+         cannot reach a published package. Do not set it on a project whose job is to time throughput:
+         Size trades speed for bytes and would pollute that reading. -->
+    <OptimizationPreference Condition="'$(OptimizationPreference)' == ''">Size</OptimizationPreference>
   </PropertyGroup>
 
   <!-- netstandard2.0 must NEVER AOT. Only source generators (PicoXxx.Gen)
