@@ -29,6 +29,33 @@ Only executable projects (`ConsoleApplication` / `WindowsApplication`) that refe
 | Same | `EndpointRegistrar.g.cs` — `public static class EndpointRegistrar` with `RegisterAll(WebApp app)`; consumers must call it to wire routes (see README). Skipped when the compilation already carries an `EndpointRegistrar` and this project has no controllers; with no controllers and no existing registrar, a no-op `RegisterAll(object)` shim keeps the call compiling |
 | Same | `ControllerServiceRegistrations.g.cs` — `[ModuleInitializer]` that registers every non-static controller in PicoDI via `SvcContainerAutoConfiguration.RegisterConfigurator` (Scoped lifetime) |
 
+## Capability-gated emission (generate only what is used)
+
+The owner's rule: record what a type *uses*, and emit only that part — never code for a
+capability the program cannot reach. For this generator the capabilities are structural (no
+capability attribute exists, and none is needed): each one is read off the model already built
+from the type, so there is no merge step and no "last discovery wins".
+
+| Capability | Signal | Emitted only when |
+|---|---|---|
+| **DI registration** (`ControllerServiceRegistrations.g.cs`) | at least one **instance** controller (`!IsStatic`) | a project whose controllers are all `static` has nothing to register — the file is a `[ModuleInitializer]`, so ILC *keeps it and the whole `SvcContainerAutoConfiguration` path behind it* regardless. Measured on a static-only probe: **−4,608 bytes** of native exe, **9 → 0** methods of the registration path in `IlcGenerateMapFile` |
+| **`Pi` parse guard** | a numeric/`Guid`/`Date*` route parameter | yes — a project with no such parameter otherwise pays ~300 B |
+| **`R<T>` serialize-200** | a non-`IWebResult` return | yes — a project with no DTO return otherwise pays for it |
+| **`LK`, `D<T>`, `E`, `W`** | always | **deliberately not gated**: measured, every one of them is dropped by ILC when unused (`__H__*` absent from the map in both an instance-controller and a static-only probe). A gate would buy 0 bytes of AOT output and add four flags to maintain. |
+
+Three things this rule does **not** require, and why, so nobody re-derives them:
+
+1. **Union of discoveries + a compile-time diagnostic** — not applicable: one `ControllerModel` per
+   controller and one `MethodModel` per action, derived from that type alone. Nothing to union.
+   The diagnostics that do exist (`PCW001`/`PCW002`/`PCW003`) already report the conflict case
+   (`PCW003`: a DTO return not marked `[PicoJsonSerializable]`).
+2. **Attribute subclass marking a capability, the parent meaning all of it** — no capability
+   attribute exists here, so there is no hierarchy to honour; adding one would be a new public
+   API for a generator whose capabilities are already inferable from the type shape.
+3. **`AttributeTargets.Assembly` registration** — this repository declares no assembly-level
+   registration attribute (the only attributes are `[Route]`, `[HttpGet…]`, `[SvcConstructor]`,
+   all Class/Method-scoped), so there is nothing for the predicate to miss.
+
 ## Route Convention
 
 | Rule | Example |

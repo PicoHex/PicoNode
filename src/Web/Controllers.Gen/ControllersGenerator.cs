@@ -959,6 +959,15 @@ public sealed class ControllersGenerator : IIncrementalGenerator
         context.AddSource("EndpointRegistrar.g.cs", registrarCode.ToString());
 
         // ── Generate DI registration for discovered controllers ──
+        // Capability gate: this file is a [ModuleInitializer], so ILC keeps it — and the whole
+        // SvcContainerAutoConfiguration registration path behind it — whether or not anything is
+        // registered through it. The block below skips `IsStatic` controllers (a static class
+        // cannot be DI-resolved), so a project whose controllers are ALL static emits an
+        // initializer that registers nothing: pure dead weight in the AOT closure. Emit the file
+        // only when there is at least one instance controller for it to register.
+        if (!emitted.Any(static c => !c.IsStatic))
+            return;
+
         // Two spellings are shortened here, both of them per-controller repetition of the same
         // long prefix: the `using` aliases remove `global::PicoDI.Abs.`, and `RegisterAll`'s
         // parameter relies on the `ISvcContainer` conversion the delegate expects.

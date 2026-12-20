@@ -601,6 +601,33 @@ public sealed class ControllersGeneratorTests
     }
 
     [Test]
+    public async Task All_static_controllers_emit_no_DI_registration_file()
+    {
+        // `ControllerServiceRegistrations` is a [ModuleInitializer] — ILC keeps it, and the
+        // registration path behind it, unconditionally. A project whose controllers are ALL
+        // static has nothing to register (the DI block skips IsStatic), so the whole file is
+        // dead weight in the AOT closure. Capability gate: emit it only when there is an
+        // instance controller to register.
+        var source = """
+            using PicoNode.Web;
+            namespace TestApp.Controllers;
+            public static class StaticController
+            {
+                public static HtmlResult GetPage() => new HtmlResult("ok");
+            }
+            """;
+
+        var result = RunGenerator(source, "Controllers/StaticController.cs");
+
+        await Assert
+            .That(result)
+            .DoesNotContain("ControllerServiceRegistrations")
+            .Because("no instance controller means nothing registers, so the file is dead weight");
+        // The endpoint itself still exists — the gate is on the DI half only.
+        await Assert.That(result).Contains("MapGet");
+    }
+
+    [Test]
     public async Task StaticController_NotRegisteredInDI()
     {
         var source = """
