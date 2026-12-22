@@ -26,6 +26,20 @@
     <OptimizationPreference Condition="'$(OptimizationPreference)' == ''">Size</OptimizationPreference>
   </PropertyGroup>
 
+  <!-- .NET 11 runtime async (preview): `async` suspension/resumption is handled by the
+       CLR/JIT and the compiler stops emitting the async state machine. The switch is the
+       MSBuild `Features` property with the value `=on` - bare `runtime-async` or
+       `<UseRuntimeAsync>true</UseRuntimeAsync>` do not take effect (measured on SDK
+       11.0.100). Scoped to .NETCoreApp: the two source generators stay netstandard2.0,
+       which has no runtime to hand the state machine to. Evaluated here (not in
+       Directory.Build.props) because TargetFrameworkIdentifier is only known after the
+       project file. Appends rather than overwrites: the SDK already sets Features for
+       some analyzer scenarios. -->
+  <PropertyGroup Condition="'$(TargetFrameworkIdentifier)' == '.NETCoreApp'">
+    <Features Condition="'$(Features)' == ''">runtime-async=on</Features>
+    <Features Condition="'$(Features)' != '' and !$(Features.Contains('runtime-async'))">$(Features);runtime-async=on</Features>
+  </PropertyGroup>
+
   <!-- netstandard2.0 must NEVER AOT. Only source generators (PicoXxx.Gen)
        remain on netstandard2.0 (Roslyn loader compatibility) — Abs packages
        moved to net11.0. Evaluated here where the TFM is known. -->
