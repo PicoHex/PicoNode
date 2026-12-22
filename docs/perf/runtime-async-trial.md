@@ -1,7 +1,7 @@
 # .NET 11 runtime async — trial on PicoNode
 
-**Status: trial only, on branch `trial/runtime-async`; not merged.**
-One property in `Directory.Build.targets`, no source change, no public-API change.
+**Status: merged into `main` and shipped in v2026.7.4** (was `trial/runtime-async`, merged with
+`--no-ff`). One property in `Directory.Build.targets`, no source change, no public-API change.
 
 ## What was switched on
 
