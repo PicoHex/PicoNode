@@ -72,15 +72,16 @@
     <PackageVersion Include="PicoNode.Web" Version="$(Version)" />
 
     <!-- .NET / Roslyn infrastructure.
-         Microsoft.CodeAnalysis.CSharp keeps its float inside the SDK 10.0.400
-         Roslyn band: 5.9.* accepts a patch only, so it cannot walk past 5.9
-         and hand an analyzer a Roslyn newer than the compiler (which would be
-         skipped with CS9057 anyway). -->
-    <PackageVersion Include="Microsoft.CodeAnalysis.CSharp" Version="5.9.*" />
+         Microsoft.CodeAnalysis.CSharp keeps its float inside the Roslyn the SDK
+         carries. A version newer than the compiler's own Roslyn makes every
+         analyser skip with CS9057, and nuget.org has 5.13.0 while SDK 11.0.101
+         ships Roslyn 5.12.0 - so the newest resolvable stable is 5.12.0 and the
+         float accepts a patch only, so it cannot walk past 5.12. -->
+    <PackageVersion Include="Microsoft.CodeAnalysis.CSharp" Version="5.12.*" />
     <PackageVersion Include="Microsoft.SourceLink.GitHub" Version="11.0.*" />
 
     <!-- Testing -->
     <PackageVersion Include="PicoBench" Version="2026.4.*" />
-    <PackageVersion Include="TUnit" Version="1.83.*" />
+    <PackageVersion Include="TUnit" Version="1.95.*" />
   </ItemGroup>
 </Project>
